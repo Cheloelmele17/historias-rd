@@ -35,3 +35,4 @@
 2026-11-28 | #034 | SPACE | Hubble Space Telescope | A
 2026-11-28 | #035 | INVENTIONS | Boeing | B
 2026-11-29 | #036 | ECONOMICS | Spindletop | A
+2026-11-29 | #037 | SCIENCE | Curiosity (rover) | B
