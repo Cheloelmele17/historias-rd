@@ -34,3 +34,4 @@
 2026-11-27 | #033 | FAMOUS COMPANIES | The Coca-Cola Company | B
 2026-11-28 | #034 | SPACE | Hubble Space Telescope | A
 2026-11-28 | #035 | INVENTIONS | Boeing | B
+2026-11-29 | #036 | ECONOMICS | Spindletop | A
