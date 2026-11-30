@@ -36,3 +36,4 @@
 2026-11-28 | #035 | INVENTIONS | Boeing | B
 2026-11-29 | #036 | ECONOMICS | Spindletop | A
 2026-11-29 | #037 | SCIENCE | Curiosity (rover) | B
+2026-11-30 | #038 | ENGINEERING | Ford Model T | A
