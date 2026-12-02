@@ -40,3 +40,4 @@
 2026-11-30 | #039 | HUMAN BODY | Pacemaker | B
 2026-12-01 | #040 | BUSINESS LEGENDS | East India Company | A
 2026-12-01 | #041 | TECHNOLOGY | Apollo Lunar Module | B
+2026-12-02 | #042 | MONEY HISTORY | Voyager 2 | A
