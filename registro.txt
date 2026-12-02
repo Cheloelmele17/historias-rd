@@ -41,3 +41,4 @@
 2026-12-01 | #040 | BUSINESS LEGENDS | East India Company | A
 2026-12-01 | #041 | TECHNOLOGY | Apollo Lunar Module | B
 2026-12-02 | #042 | MONEY HISTORY | Voyager 2 | A
+2026-12-02 | #043 | FAMOUS COMPANIES | Ballpoint pen | B
