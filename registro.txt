@@ -44,3 +44,4 @@
 2026-12-02 | #043 | FAMOUS COMPANIES | Ballpoint pen | B
 2026-12-03 | #044 | SPACE | Rosetta (spacecraft) | A
 2026-12-03 | #045 | INVENTIONS | Sony | B
+2026-12-04 | #046 | ECONOMICS | ATM | A
