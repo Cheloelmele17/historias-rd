@@ -56,3 +56,4 @@
 2026-12-08 | #055 | INVENTIONS | Kepler space telescope | B
 2026-12-09 | #056 | ECONOMICS | Soyuz (spacecraft) | A
 2026-12-09 | #057 | SCIENCE | Bell Labs | B
+2026-12-10 | #058 | ENGINEERING | Juno (spacecraft) | A
