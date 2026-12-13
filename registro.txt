@@ -63,3 +63,4 @@
 2026-12-12 | #062 | MONEY HISTORY | Vostok 1 | A
 2026-12-12 | #063 | FAMOUS COMPANIES | Apple Inc. | B
 2026-12-13 | #064 | SPACE | Kepler-186f | A
+2026-12-13 | #065 | INVENTIONS | Rubik's Cube | B
