@@ -66,3 +66,4 @@
 2026-12-13 | #065 | INVENTIONS | Rubik's Cube | B
 2026-12-14 | #066 | ECONOMICS | California gold rush | A
 2026-12-14 | #067 | SCIENCE | Great Recession | B
+2026-12-15 | #068 | ENGINEERING | Eisenhower dollar | A
