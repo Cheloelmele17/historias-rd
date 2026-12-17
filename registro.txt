@@ -70,3 +70,4 @@
 2026-12-15 | #069 | HUMAN BODY | Kennedy half dollar | B
 2026-12-16 | #070 | BUSINESS LEGENDS | ENIAC | A
 2026-12-16 | #071 | TECHNOLOGY | Pioneer 10 | B
+2026-12-17 | #072 | MONEY HISTORY | Diners Club International | A
