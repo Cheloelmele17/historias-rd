@@ -1,0 +1,42 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Subir video – Daily Fact Drop</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#14112B">
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:#14112B;color:#fff}
+.w{max-width:520px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:4px 0 2px;color:#2EF2C2}.s{color:#aaa;font-size:13px;margin-bottom:10px}
+video{width:100%;border-radius:14px;background:#000;max-height:52vh}
+.b{display:block;width:100%;box-sizing:border-box;margin:10px 0;padding:15px;border-radius:12px;border:0;font-size:17px;font-weight:700;text-align:center;text-decoration:none;cursor:pointer}
+.m{background:#2EF2C2;color:#14112B}.o{background:#2a2660;color:#fff}.p{background:#3a3570;color:#ddd;font-size:15px}
+.t{background:#201c42;border-radius:12px;padding:12px;white-space:pre-wrap;font-size:14px;line-height:1.4;margin-top:4px}
+label{font-size:13px;color:#2EF2C2;font-weight:700;display:block;margin-top:14px}
+.paso{font-size:14px;color:#ccc;line-height:1.5;background:#1b1838;border-radius:12px;padding:10px 12px;margin-top:14px}
+</style></head><body><div class="w">
+<h1 id="n">Cargando…</h1><div class="s" id="f"></div>
+<video id="v" controls playsinline preload="metadata"></video>
+<button class="b m" id="sh" onclick="compartir()">📤 Compartir video (YouTube / TikTok)</button>
+<a class="b p" id="d" download="video.mp4">⬇️ Descargar (si compartir no funciona)</a>
+<label>TÍTULO (YouTube)</label><div class="t" id="ti"></div><button class="b o" onclick="cp('ti',this)">📋 Copiar título</button>
+<label>DESCRIPCIÓN (TikTok y YouTube)</label><div class="t" id="de"></div><button class="b o" onclick="cp('de',this)">📋 Copiar descripción</button>
+<div class="paso"><b>YouTube:</b> Compartir → YouTube → pega el título → en la descripción pega la descripción → Subir.<br>
+<b>TikTok:</b> Compartir → TikTok (o abre el borrador que te llegó) → pega la descripción → Publicar.</div>
+</div><script>
+let archivo=null;
+function cp(id,b){navigator.clipboard.writeText(document.getElementById(id).innerText).then(()=>{const t=b.innerText;b.innerText='✅ Copiado';setTimeout(()=>b.innerText=t,1500)})}
+async function compartir(){
+ const b=document.getElementById('sh');
+ try{
+  if(!archivo){b.innerText='⏳ Preparando video…';const r=await fetch(document.getElementById('v').src);
+   archivo=new File([await r.blob()],'video.mp4',{type:'video/mp4'});}
+  b.innerText='📤 Compartir video (YouTube / TikTok)';
+  if(navigator.canShare&&navigator.canShare({files:[archivo]})){await navigator.share({files:[archivo]});}
+  else{alert('Este navegador no deja compartir videos. Usa Descargar.');}
+ }catch(e){b.innerText='📤 Compartir video (YouTube / TikTok)';if(e.name!=='AbortError')alert('No se pudo: '+e.message);}
+}
+fetch('ultimo.json?x='+Date.now()).then(r=>r.json()).then(j=>{
+ document.getElementById('n').innerText='FACT #'+j.numero+' · '+j.categoria;
+ document.getElementById('f').innerText='Hecho: '+j.fecha;
+ const u='video.mp4?v='+j.version; document.getElementById('v').src=u; document.getElementById('d').href=u;
+ document.getElementById('ti').innerText=j.titulo; document.getElementById('de').innerText=j.descripcion;
+}).catch(()=>{document.getElementById('n').innerText='Todavía no hay video'});
+</script></body></html>

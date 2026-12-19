@@ -108,6 +108,18 @@ jobs:
           git commit -m "Dato del $(date -u +%Y-%m-%d)" || echo "sin cambios"
           git pull --rebase -q || true
           git push
+      - name: Página del celular (video listo para compartir a YouTube y TikTok)
+        if: steps.toca.outputs.si == 'true'
+        continue-on-error: true
+        run: |
+          # Rama "celular" sin historial: se reemplaza completa en cada video (no engorda el repositorio).
+          rm -rf /tmp/pag && mkdir /tmp/pag && cp -r docs/. /tmp/pag/
+          cp celular/index.html /tmp/pag/ultimo.html && cp celular/index.html /tmp/pag/subir.html
+          cp salida/video.mp4 salida/portada.jpg /tmp/pag/
+          cd /tmp/pag && git init -q -b celular && git add -A
+          git -c user.name="robot-dato" -c user.email="robot-dato@users.noreply.github.com" commit -qm "Último video"
+          git push -f -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" celular
+          echo "Página: https://cheloelmele17.github.io/historias-rd/subir.html"
       - name: Publicar en Facebook (Daily Fact Drop)
         id: fb
         if: steps.toca.outputs.si == 'true'
@@ -265,8 +277,9 @@ jobs:
               if tt:
                   fb = "\n\n📲 Ya está en tu bandeja de TikTok como borrador: abre TikTok, toca la notificación, pega esta descripción y publica." + fb
               msg = {"title": "Borrador listo en TikTok 📲" if tt else "Video listo para TikTok", "message": desc.read_text(encoding="utf-8")[:3300] + fb,
-                     "click": base + "/download/ultimo/video.mp4", "attach": base + "/download/ultimo/portada.jpg",
-                     "actions": [{"action": "view", "label": "Descargar video", "url": base + "/download/ultimo/video.mp4"}],
+                     "click": "https://cheloelmele17.github.io/historias-rd/subir.html", "attach": base + "/download/ultimo/portada.jpg",
+                     "actions": [{"action": "view", "label": "📤 Subir a YouTube/TikTok", "url": "https://cheloelmele17.github.io/historias-rd/subir.html"},
+                                 {"action": "view", "label": "Descargar video", "url": base + "/download/ultimo/video.mp4"}],
                      "filename": "portada.jpg", "tags": ["movie_camera"]}
           else:
               msg = {"title": "Este intento no salió", "tags": ["warning"],
