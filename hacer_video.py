@@ -122,15 +122,21 @@ def preguntar(sistema, usuario, temperatura=0.7):
                       "messages": [{"role": "system", "content": sistema}, {"role": "user", "content": usuario}]}
             if intento % 2 == 0:  # a veces el modo JSON estricto falla; en los reintentos se pide sin él
                 cuerpo["response_format"] = {"type": "json_object"}
-            try:
-                r = bajar_json(url, headers={"Authorization": f"Bearer {clave}", "Content-Type": "application/json"},
-                               data=json.dumps(cuerpo).encode(), timeout=180)
-                texto = r["choices"][0]["message"]["content"]
-                return json.loads(re.search(r"\{.*\}", texto, re.S).group(0)), nombre
-            except Exception as e:
-                ultimo = e
-                print(f"  {nombre} falló: {str(e)[:300]}", flush=True)
-                time.sleep(65 if "429" in str(e) else 5)  # el plan gratis limita el texto por minuto
+            for modo in ("json", "libre"):
+                if modo == "libre":  # el modo JSON estricto falló: se pide igual al mismo modelo, sin él
+                    cuerpo.pop("response_format", None)
+                try:
+                    r = bajar_json(url, headers={"Authorization": f"Bearer {clave}", "Content-Type": "application/json"},
+                                   data=json.dumps(cuerpo).encode(), timeout=180)
+                    texto = r["choices"][0]["message"]["content"] or ""
+                    return json.loads(re.search(r"\{.*\}", texto, re.S).group(0)), nombre
+                except Exception as e:
+                    ultimo = e
+                    print(f"  {nombre} ({modo}) falló: {str(e)[:300]}", flush=True)
+                    if "json_validate_failed" in str(e) and "response_format" in cuerpo:
+                        continue
+                    time.sleep(65 if "429" in str(e) else 5)  # el plan gratis limita el texto por minuto
+                    break
     raise SystemExit(f"Ninguna IA respondió (¿falta GROQ_API_KEY?): {ultimo}")
 
 
@@ -225,7 +231,13 @@ def limpiar(g):
 def escribir_guion(art, extra=""):
     usuario = f"ARTICLE: {art['titulo']}\n\n{art['texto'][:6000]}\n\n{extra}"
     g, quien = preguntar(SISTEMA_GUION, usuario, temperatura=0.5)
-    if len(str(g.get("narracion", "")).split()) < 140 or not g.get("portada"):
+    for _ in range(2):  # si salió corto, se pide otra vez más largo (el video tiene que pasar del minuto)
+        if len(str(g.get("narracion", "")).split()) >= 168 and g.get("portada"):
+            break
+        print(f"  guion corto ({len(str(g.get('narracion', '')).split())} palabras), se pide de nuevo")
+        g, quien = preguntar(SISTEMA_GUION, usuario + "\n\nIMPORTANT: the narration MUST have between 175 and 195 words. "
+                             "Your last attempt was too short.", temperatura=0.5)
+    if len(str(g.get("narracion", "")).split()) < 150 or not g.get("portada"):
         raise SystemExit(f"Guion incompleto de {quien}")
     print(f"Guion ({quien}): {g['titulo']} ({len(g['narracion'].split())} palabras)")
     for ronda in range(3):
@@ -789,6 +801,8 @@ def main():
         if duracion(mp3) + CIERRE_SEG < 61.5:
             print("Quedó corto, se narra más despacio")
             mp3, palabras = narrar(hablado, rate="-8%", numero=numero)
+        if duracion(mp3) + CIERRE_SEG < 61.5:
+            mp3, palabras = narrar(hablado, rate="-14%", numero=numero)
         if duracion(mp3) + CIERRE_SEG < 61.5:
             raise SystemExit("La narración no llega al minuto; hoy no se hace video")
         fotos, creditos = bajar_fotos(fotos_commons(art["titulo"], g.get("busquedas", [])))
