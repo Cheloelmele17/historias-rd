@@ -71,6 +71,7 @@ jobs:
           PYTHONUNBUFFERED: "1"
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           USUARIO_TIKTOK: ${{ vars.USUARIO_TIKTOK }}
           TURNO: ${{ steps.toca.outputs.turno }}
           FECHA_TURNO: ${{ steps.toca.outputs.fecha }}

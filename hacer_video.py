@@ -24,7 +24,11 @@ TMP = SAL / "tmp"
 W, H, FPS = 1080, 1920, 30
 S = W / 720                     # escala del diseño (se diseñó en 720x1280)
 PORTADA_SEG, CIERRE_SEG = 1.3, 2.2
-VOCES = [os.environ.get("VOZ", "en-US-AndrewNeural"), "en-US-ChristopherNeural", "en-US-GuyNeural"]
+# Voces que se van turnando (hombre, mujer, hombre...): cada video sale con una voz distinta
+VOCES = ["en-US-AndrewNeural", "en-US-AvaNeural", "en-US-ChristopherNeural", "en-US-EmmaNeural",
+         "en-US-BrianNeural", "en-US-JennyNeural", "en-US-GuyNeural", "en-US-AriaNeural",
+         "en-US-EricNeural", "en-US-MichelleNeural", "en-US-RogerNeural", "en-US-SteffanNeural"]
+CLIPS_MAX = 4                   # clips de video reales (Pexels) por video, intercalados con las fotos del tema
 UA = "DatoDiarioBot/1.0 (https://github.com/Cheloelmele17/historias-rd)"
 # Temas que mejor pagan en publicidad: tecnología, dinero, empresas, ciencia
 CATEGORIAS = ["TECHNOLOGY", "MONEY HISTORY", "FAMOUS COMPANIES", "SPACE", "INVENTIONS", "ECONOMICS",
@@ -185,8 +189,11 @@ No investment or financial advice, only facts and history.
 3) The LAST sentence must be a question so people comment; nothing after it. Do NOT ask people to follow.
 COVER ("portada"): headline of 3 to 6 words, and "resaltar": 1 or 2 words exactly as they appear in the headline.
 BUSQUEDAS: 3 short English phrases to search real photos of the topic (e.g. "Lake Baikal winter ice").
+CLIPS: 5 GENERIC English phrases of 1 to 3 words to search STOCK VIDEO footage that visually fits the story, in the order of the narration
+(things a camera can film today: "oil rig ocean", "old coins closeup", "rocket launch", "busy stock exchange", "rubik cube hands").
+No brand names, no people's names, no dates.
 DATO_CORTO: the single most surprising sentence of the narration, copied EXACTLY word for word from it (max 25 words, not the question).
-Reply ONLY JSON: {"titulo": "...", "portada": "...", "resaltar": "...", "narracion": "...", "descripcion": "one line for the post", "hashtags": ["#facts", "..."], "busquedas": ["...", "...", "..."], "dato_corto": "..."}"""
+Reply ONLY JSON: {"titulo": "...", "portada": "...", "resaltar": "...", "narracion": "...", "descripcion": "one line for the post", "hashtags": ["#facts", "..."], "busquedas": ["...", "...", "..."], "clips": ["...", "...", "...", "...", "..."], "dato_corto": "..."}"""
 
 SISTEMA_VERIFICAR = """You are a very strict fact-checker. I give you a Wikipedia ARTICLE and a SCRIPT.
 Go sentence by sentence. For every fact, number, name, date and comparison in the script, find the exact words in the article that support it
@@ -296,6 +303,70 @@ def bajar_fotos(fotos, cuantas=6):
             print(f"  foto falló: {e}")
     print(f"{len(rutas)} fotos reales listas")
     return rutas, creditos
+
+
+# ---------- 5b. Clips de video reales (Pexels, gratis; clave PEXELS_API_KEY en Secrets) ----------
+def _elegir_archivo(v):
+    """El archivo más liviano que todavía se vea nítido en 1080x1920."""
+    buenos = [f for f in v.get("video_files", []) if f.get("file_type") == "video/mp4" and f.get("link")
+              and min(f.get("width") or 0, f.get("height") or 0) >= 720]
+    return min(buenos, key=lambda f: (f.get("width") or 0) * (f.get("height") or 0), default=None)
+
+
+def clips_pexels(busquedas, cuantos=CLIPS_MAX):
+    clave = os.environ.get("PEXELS_API_KEY", "").strip()
+    if not clave or not busquedas:
+        print("  sin clips de video (falta PEXELS_API_KEY o búsquedas)")
+        return [], []
+    rutas, creditos, vistos = [], [], set()
+    for b in busquedas:
+        if len(rutas) >= cuantos:
+            break
+        for orientacion in ("portrait", ""):
+            q = {"query": b, "per_page": 10, "size": "medium"}
+            if orientacion:
+                q["orientation"] = orientacion
+            try:
+                r = bajar_json("https://api.pexels.com/videos/search?" + urllib.parse.urlencode(q),
+                               headers={"Authorization": clave}, timeout=30)
+            except Exception as e:
+                print(f"  Pexels falló con '{b}': {e}")
+                break
+            candidatos = [v for v in r.get("videos", []) if v.get("id") not in vistos and 4 <= (v.get("duration") or 0) <= 60]
+            random.shuffle(candidatos)
+            hecho = False
+            for v in candidatos:
+                arch = _elegir_archivo(v)
+                if not arch:
+                    continue
+                try:
+                    ruta = TMP / f"clip{len(rutas)}.mp4"
+                    ruta.write_bytes(bajar(arch["link"], timeout=120))
+                    duracion(ruta)  # si el archivo vino roto, aquí falla y se prueba otro
+                except Exception as e:
+                    print(f"  clip falló: {e}")
+                    continue
+                vistos.add(v["id"])
+                rutas.append(ruta)
+                creditos.append(f"Video by {(v.get('user') or {}).get('name', 'Pexels')} on Pexels ({v.get('url', '')})")
+                print(f"  clip '{b}': {arch.get('width')}x{arch.get('height')}, {v.get('duration')} s")
+                hecho = True
+                break
+            if hecho:
+                break
+    print(f"{len(rutas)} clips de video listos")
+    return rutas, creditos
+
+
+def intercalar(fotos, clips, total=6):
+    """Clip, foto, clip, foto... Las fotos son del tema exacto (Wikipedia); los clips dan movimiento."""
+    medios, f, c = [], list(fotos), list(clips)
+    while len(medios) < total and (f or c):
+        if c and (len(medios) % 2 == 0 or not f):
+            medios.append(("clip", c.pop(0)))
+        elif f:
+            medios.append(("foto", f.pop(0)))
+    return medios
 
 
 def imagen_de_relleno(i):
@@ -474,9 +545,15 @@ async def _narrar(texto, voz, mp3, rate):
     return palabras
 
 
-def narrar(texto, rate="+0%"):
+def voces_del_dia(numero):
+    """La voz principal cambia con cada video; las demás quedan de respaldo por si una falla."""
+    i = (numero - 1) % len(VOCES)
+    return VOCES[i:] + VOCES[:i]
+
+
+def narrar(texto, rate="+0%", numero=1):
     mp3 = TMP / "voz.mp3"
-    for voz in VOCES:
+    for voz in voces_del_dia(numero):
         try:
             palabras = asyncio.run(_narrar(texto, voz, mp3, rate))
             if mp3.stat().st_size > 10_000:
@@ -538,19 +615,43 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 
 # ---------- 9. Video ----------
-def armar_video(portada, cuadros_img, marco_png, cierre, mp3, ass, salida):
+def tamano(ruta):
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                          "-of", "csv=p=0", str(ruta)], capture_output=True, text=True, check=True).stdout
+    w, h = out.strip().split("\n")[0].split(",")[:2]
+    return int(w), int(h)
+
+
+def armar_video(portada, medios, marco_png, cierre, mp3, ass, salida):
+    """medios: lista de ("foto", ruta_cuadro) o ("clip", ruta_mp4), en orden."""
     dur_voz = duracion(mp3)
     total = dur_voz + CIERRE_SEG
-    n = len(cuadros_img)
+    n = len(medios)
     cuadros = int(round((dur_voz - PORTADA_SEG) / n * FPS))
+    seg = cuadros / FPS
     cmd = ["ffmpeg", "-y", "-v", "error", "-stats", "-loop", "1", "-t", f"{PORTADA_SEG}", "-i", str(portada)]
-    for img in cuadros_img:
-        cmd += ["-i", str(img)]
+    for tipo, ruta in medios:
+        if tipo == "clip":  # si el clip es más corto que su turno, se repite
+            cmd += ["-stream_loop", "-1", "-t", f"{seg + 0.5:.2f}", "-i", str(ruta)]
+        else:
+            cmd += ["-i", str(ruta)]
     cmd += ["-loop", "1", "-i", str(marco_png), "-loop", "1", "-t", f"{CIERRE_SEG}", "-i", str(cierre),
             "-i", str(mp3), "-f", "lavfi", "-t", f"{total:.2f}", "-i", "anoisesrc=color=pink:amplitude=0.03:sample_rate=44100"]
     i_marco, i_cierre, i_voz, i_amb = n + 1, n + 2, n + 3, n + 4
     f = [f"[0:v]scale={W}:{H},setsar=1,fps={FPS},format=yuv420p[por]"]
-    for i in range(n):
+    fin = f"trim=duration={seg:.3f},setpts=PTS-STARTPTS,setsar=1,format=yuv420p"
+    for i, (tipo, ruta) in enumerate(medios):
+        if tipo == "clip":
+            cw, ch = tamano(ruta)
+            cubrir_f = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}"
+            if ch / cw >= 1.4:  # clip vertical: llena la pantalla
+                f.append(f"[{i + 1}:v]fps={FPS},{cubrir_f},{fin}[h{i}]")
+            else:               # clip horizontal: completo al centro sobre su propio fondo desenfocado
+                f.append(f"[{i + 1}:v]fps={FPS},split[a{i}][b{i}]")
+                f.append(f"[a{i}]{cubrir_f},boxblur=30:2,eq=brightness=-0.18[bg{i}]")
+                f.append(f"[b{i}]scale={W}:-2[fg{i}]")
+                f.append(f"[bg{i}][fg{i}]overlay=0:{int(H * 0.40)}-h/2,{fin}[h{i}]")
+            continue
         zoom = "min(zoom+0.0005,1.08)" if i % 2 == 0 else "if(eq(on,0),1.08,max(zoom-0.0005,1.0))"
         f.append(f"[{i + 1}:v]scale={int(W * 1.5)}:{int(H * 1.5)},"
                  f"zoompan=z='{zoom}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={cuadros}:s={W}x{H}:fps={FPS},"
@@ -654,23 +755,35 @@ def main():
             print(f"  sin traducción: {e}")
         cierre_hablado = f" Follow for {SERIE.lower()} number {numero + 1}."
         hablado = para_hablar(g["narracion"]) + cierre_hablado
-        mp3, palabras = narrar(hablado)
+        mp3, palabras = narrar(hablado, numero=numero)
         if duracion(mp3) + CIERRE_SEG < 61.5:
             print("Quedó corto, se narra más despacio")
-            mp3, palabras = narrar(hablado, rate="-8%")
+            mp3, palabras = narrar(hablado, rate="-8%", numero=numero)
         if duracion(mp3) + CIERRE_SEG < 61.5:
             raise SystemExit("La narración no llega al minuto; hoy no se hace video")
         fotos, creditos = bajar_fotos(fotos_commons(art["titulo"], g.get("busquedas", [])))
         if len(fotos) < 3:
             raise SystemExit("No hay suficientes fotos reales del tema; hoy no se hace video")
+        clips, creditos_clips = clips_pexels([str(c) for c in (g.get("clips") or []) if str(c).strip()])
+        creditos += creditos_clips
 
     portada = hacer_portada(fotos[0], numero, g["portada"], g.get("resaltar", ""), categoria)
-    cuadros_img = [cuadro_vertical(f, i) for i, f in enumerate(fotos)]
+    if PRUEBA:
+        clips = []
+        for i in range(2):  # clips falsos para probar el armado (uno vertical, uno horizontal)
+            ruta = TMP / f"clip_prueba{i}.mp4"
+            tam = "720x1280" if i == 0 else "1280x720"
+            correr(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"testsrc2=size={tam}:rate=25:duration=4",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", str(ruta)])
+            clips.append(ruta)
+    cuadros_img = [cuadro_vertical(f, i) for i, f in enumerate(fotos[1:] or fotos)]  # la 1.ª foto ya es la portada
+    medios = intercalar(cuadros_img, clips)
+    print("Orden del video:", ", ".join(t for t, _ in medios))
     marco_png = hacer_marco(numero)
     cierre = hacer_cierre(fotos[-1], numero)
     ass = subtitulos(palabras, g["narracion"], duracion(mp3), PORTADA_SEG)
     video = SAL / "video.mp4"
-    armar_video(portada, cuadros_img, marco_png, cierre, mp3, ass, video)
+    armar_video(portada, medios, marco_png, cierre, mp3, ass, video)
 
     Image.open(portada).convert("RGB").save(SAL / "portada.jpg", quality=92)
     tags = " ".join(h if h.startswith("#") else "#" + h for h in g.get("hashtags", []))
@@ -678,7 +791,8 @@ def main():
         if t not in tags:
             tags += " " + t
     (SAL / "descripcion.txt").write_text(
-        f"{g['titulo']}\n\n{g.get('descripcion', '')}\n\nImages: Wikimedia Commons\n\n{tags.strip()}\n", encoding="utf-8")
+        f"{g['titulo']}\n\n{g.get('descripcion', '')}\n\nImages: Wikimedia Commons"
+        + (" · Videos: Pexels" if clips else "") + f"\n\n{tags.strip()}\n", encoding="utf-8")
     dato = elegir_dato_corto(g)
     hacer_tarjeta(fotos[1] if len(fotos) > 1 else fotos[0], dato, numero, categoria)
     preg = next((f for f in reversed(_frases(g["narracion"])) if f.endswith("?")), "")
