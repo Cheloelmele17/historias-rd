@@ -31,8 +31,10 @@ VOCES = ["en-US-AndrewNeural", "en-US-AvaNeural", "en-US-ChristopherNeural", "en
 CLIPS_MAX = 4                   # clips de video reales (Pexels) por video, intercalados con las fotos del tema
 UA = "DatoDiarioBot/1.0 (https://github.com/Cheloelmele17/historias-rd)"
 # Temas que mejor pagan en publicidad: tecnología, dinero, empresas, ciencia
-CATEGORIAS = ["TECHNOLOGY", "MONEY HISTORY", "FAMOUS COMPANIES", "SPACE", "INVENTIONS", "ECONOMICS",
-              "SCIENCE", "ENGINEERING", "HUMAN BODY", "BUSINESS LEGENDS"]
+# Según las estadísticas (dic 2026), lo que más se ve: inventos y objetos de todos los días, dinero y empresas famosas.
+# Lo que menos: sondas espaciales con nombre técnico. Por eso espacio sale solo 1 de cada 10 veces.
+CATEGORIAS = ["INVENTIONS", "MONEY HISTORY", "FAMOUS COMPANIES", "EVERYDAY THINGS", "TECHNOLOGY",
+              "BUSINESS LEGENDS", "INVENTIONS", "HUMAN BODY", "ECONOMICS", "SPACE"]
 PRUEBA = "--prueba-local" in sys.argv
 
 
@@ -150,6 +152,9 @@ def escoger_tema(categoria, usados):
     usuario = (f"Category: {categoria}. Give me 8 EXACT titles of existing articles on en.wikipedia.org "
                f"(CONCRETE, specific topics: one invention, one company, one coin or banknote, one market crash, one machine, one spacecraft, "
                f"one discovery; NOT whole countries or broad topics, no living people, no politics, nothing about what to invest in). "
+               f"PREFER things ordinary people know or use every day (objects, famous brands, money, food, the body) whose story has a "
+               f"surprising twist: who invented it, how it started, a crazy accident or mistake behind it. "
+               f"AVOID obscure technical subjects like spacecraft or instruments known only by their code name. "
                f"Do not use any of these: {lista}.\n"
                '{"titulos": ["...", "..."]}')
     propuesta, _ = preguntar(sistema, usuario, temperatura=1.0)
@@ -187,7 +192,9 @@ No investment or financial advice, only facts and history.
 1) First sentence: a strong hook of 12 words max.
 2) 2 or 3 interesting facts from the article, with the why.
 3) The LAST sentence must be a question so people comment; nothing after it. Do NOT ask people to follow.
-COVER ("portada"): headline of 3 to 6 words, and "resaltar": 1 or 2 words exactly as they appear in the headline.
+COVER ("portada") and "titulo": curiosity style that makes people NEED to know, without giving the answer away,
+like "The Well That Started It All", "The Cube That Took a Month to Solve", "The Pen That Changed Everything".
+Never just the technical name of the topic (bad: "Mars Reconnaissance Orbiter"). Headline of 3 to 6 words, and "resaltar": 1 or 2 words exactly as they appear in the headline.
 BUSQUEDAS: 3 short English phrases to search real photos of the topic (e.g. "Lake Baikal winter ice").
 CLIPS: 5 GENERIC English phrases of 1 to 3 words to search STOCK VIDEO footage that visually fits the story, in the order of the narration
 (things a camera can film today: "oil rig ocean", "old coins closeup", "rocket launch", "busy stock exchange", "rubik cube hands").
