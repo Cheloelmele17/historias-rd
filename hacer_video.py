@@ -313,26 +313,48 @@ def _elegir_archivo(v):
     return min(buenos, key=lambda f: (f.get("width") or 0) * (f.get("height") or 0), default=None)
 
 
+def _buscar_pixabay(b, clave):
+    """Pixabay (gratis): devuelve los videos en el mismo formato que Pexels para usar el mismo código."""
+    q = urllib.parse.urlencode({"key": clave, "q": b[:100], "per_page": 15, "safesearch": "true"})
+    r = bajar_json(f"https://pixabay.com/api/videos/?{q}", timeout=30)
+    out = []
+    for h in r.get("hits", []):
+        archivos = [{"file_type": "video/mp4", "link": v.get("url"), "width": v.get("width"), "height": v.get("height")}
+                    for v in (h.get("videos") or {}).values() if isinstance(v, dict)]
+        out.append({"id": f"px{h.get('id')}", "duration": h.get("duration"), "video_files": archivos,
+                    "user": {"name": h.get("user", "Pixabay")}, "url": h.get("pageURL", ""), "fuente": "Pixabay"})
+    return out
+
+
 def clips_pexels(busquedas, cuantos=CLIPS_MAX):
     clave = os.environ.get("PEXELS_API_KEY", "").strip()
-    if not clave or not busquedas:
-        print("  sin clips de video (falta PEXELS_API_KEY o búsquedas)")
+    clave_px = os.environ.get("PIXABAY_API_KEY", "").strip()
+    if not (clave or clave_px) or not busquedas:
+        print("  sin clips de video (falta PIXABAY_API_KEY/PEXELS_API_KEY o búsquedas)")
         return [], []
+    if not clave:
+        return clips_de(busquedas, cuantos, lambda b, o: _buscar_pixabay(b, clave_px) if not o else [])
+    def buscar(b, orientacion):
+        q = {"query": b, "per_page": 10, "size": "medium"}
+        if orientacion:
+            q["orientation"] = orientacion
+        return bajar_json("https://api.pexels.com/videos/search?" + urllib.parse.urlencode(q),
+                          headers={"Authorization": clave}, timeout=30).get("videos", [])
+    return clips_de(busquedas, cuantos, buscar)
+
+
+def clips_de(busquedas, cuantos, buscar):
     rutas, creditos, vistos = [], [], set()
     for b in busquedas:
         if len(rutas) >= cuantos:
             break
         for orientacion in ("portrait", ""):
-            q = {"query": b, "per_page": 10, "size": "medium"}
-            if orientacion:
-                q["orientation"] = orientacion
             try:
-                r = bajar_json("https://api.pexels.com/videos/search?" + urllib.parse.urlencode(q),
-                               headers={"Authorization": clave}, timeout=30)
+                videos = buscar(b, orientacion)
             except Exception as e:
-                print(f"  Pexels falló con '{b}': {e}")
+                print(f"  búsqueda de clips falló con '{b}': {e}")
                 break
-            candidatos = [v for v in r.get("videos", []) if v.get("id") not in vistos and 4 <= (v.get("duration") or 0) <= 60]
+            candidatos = [v for v in videos if v.get("id") not in vistos and 4 <= (v.get("duration") or 0) <= 60]
             random.shuffle(candidatos)
             hecho = False
             for v in candidatos:
@@ -348,8 +370,9 @@ def clips_pexels(busquedas, cuantos=CLIPS_MAX):
                     continue
                 vistos.add(v["id"])
                 rutas.append(ruta)
-                creditos.append(f"Video by {(v.get('user') or {}).get('name', 'Pexels')} on Pexels ({v.get('url', '')})")
-                print(f"  clip '{b}': {arch.get('width')}x{arch.get('height')}, {v.get('duration')} s")
+                fuente_v = v.get("fuente", "Pexels")
+                creditos.append(f"Video by {(v.get('user') or {}).get('name', fuente_v)} on {fuente_v} ({v.get('url', '')})")
+                print(f"  clip '{b}' ({fuente_v}): {arch.get('width')}x{arch.get('height')}, {v.get('duration')} s")
                 hecho = True
                 break
             if hecho:
@@ -792,7 +815,7 @@ def main():
             tags += " " + t
     (SAL / "descripcion.txt").write_text(
         f"{g['titulo']}\n\n{g.get('descripcion', '')}\n\nImages: Wikimedia Commons"
-        + (" · Videos: Pexels" if clips else "") + f"\n\n{tags.strip()}\n", encoding="utf-8")
+        + (" · Videos: Pexels/Pixabay" if clips else "") + f"\n\n{tags.strip()}\n", encoding="utf-8")
     dato = elegir_dato_corto(g)
     hacer_tarjeta(fotos[1] if len(fotos) > 1 else fotos[0], dato, numero, categoria)
     preg = next((f for f in reversed(_frases(g["narracion"])) if f.endswith("?")), "")
