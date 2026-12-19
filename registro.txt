@@ -74,3 +74,4 @@
 2026-12-17 | #073 | FAMOUS COMPANIES | United States one-dollar bill | B
 2026-12-18 | #074 | SPACE | James Webb Space Telescope | A
 2026-12-18 | #075 | INVENTIONS | Mars Express | B
+2026-12-19 | #076 | ECONOMICS | ExxonMobil | A
