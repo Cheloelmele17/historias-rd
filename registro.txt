@@ -79,3 +79,4 @@
 2026-12-19 | #078 | HUMAN BODY | Insulin | B
 2026-12-20 | #079 | ECONOMICS | Space Shuttle Columbia | A
 2026-12-20 | #080 | SPACE | Cosmic microwave background | B
+2026-12-21 | #081 | INVENTIONS | Harley-Davidson | A
