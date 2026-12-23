@@ -83,3 +83,4 @@
 2026-12-21 | #082 | MONEY HISTORY | Gold standard | B
 2026-12-22 | #083 | FAMOUS COMPANIES | Penicillin | A
 2026-12-22 | #084 | EVERYDAY THINGS | Vending machine | B
+2026-12-23 | #085 | TECHNOLOGY | Microwave oven | A
