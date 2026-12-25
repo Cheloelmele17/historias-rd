@@ -88,3 +88,4 @@
 2026-12-24 | #087 | INVENTIONS | Space Shuttle Discovery | A
 2026-12-24 | #088 | HUMAN BODY | Corn flakes | B
 2026-12-25 | #089 | ECONOMICS | Refrigerator | A
+2026-12-25 | #090 | SPACE | Solar sail | B
