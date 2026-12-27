@@ -91,3 +91,4 @@
 2026-12-25 | #090 | SPACE | Solar sail | B
 2026-12-26 | #091 | INVENTIONS | Apollo 13 | A
 2026-12-26 | #092 | MONEY HISTORY | Viking 1 | B
+2026-12-27 | #093 | FAMOUS COMPANIES | Space Shuttle Challenger | A
