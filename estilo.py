@@ -178,10 +178,19 @@ def planear(tokens, dur_voz):
             e["tipo"], e["anio"] = "anio", anios[0]["texto"]
         else:
             e["tipo"] = "medio"  # foto o clip; si no aparece nada que pegue, pasa a "texto"
-    # una línea de tiempo seguida de otra igual no aporta: la segunda vuelve a ser foto/clip
-    for a, b in zip(escenas, escenas[1:]):
-        if a["tipo"] == b["tipo"] == "anio" and a.get("anio") == b.get("anio"):
-            b["tipo"] = "medio"
+    # pocas líneas de tiempo (máx. 4) y nunca dos seguidas: las demás vuelven a ser foto/clip
+    usadas = 0
+    for k, e in enumerate(escenas):
+        if e["tipo"] != "anio":
+            continue
+        if usadas >= 4 or (k > 0 and escenas[k - 1]["tipo"] == "anio"):
+            e["tipo"] = "medio"
+        else:
+            usadas += 1
+    # lo mismo con los números gigantes: nunca dos seguidos
+    for k, e in enumerate(escenas[1:], 1):
+        if e["tipo"] in ("numero", "barras") and escenas[k - 1]["tipo"] in ("numero", "barras"):
+            e["tipo"] = "medio"
     return escenas
 
 
@@ -448,7 +457,7 @@ def revisar_con_clip(escenas, titulo):
         if not (e.get("foto") or e.get("clip")):
             continue
         q = (e.get("clip_q") if e.get("clip") else e.get("foto_q")) or titulo
-        etiquetas = [f"a photo of {q}", f"a photo about {titulo}", e["texto"][:150],
+        etiquetas = [f"a photo about {titulo}", e["texto"][:150], f"a photo about {titulo}: {e['texto'][:100]}",
                      "cartoon characters, animated movie characters", "a company logo or brand advertisement",
                      "a page of text, a document or a screenshot"]
         try:
