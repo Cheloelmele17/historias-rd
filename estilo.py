@@ -124,6 +124,16 @@ def partir(fr, maximo=4.2):
         return [fr]
     medio = (fr[0][0] + fr[-1][1]) / 2
     validos = [k for k in range(2, len(fr) - 2) if fr[k][0] - fr[0][0] >= 1.8 and fr[-1][1] - fr[k][0] >= 1.8]
+    # no cortar en medio de un nombre ("William F. | Semple", "Lopez de Santa | Anna")
+    def _en_nombre(k):
+        a, b = fr[k - 1][2], fr[k][2]
+        if re.fullmatch(r"[A-Z]\.", a) or a.lower() in ("mr.", "mrs.", "ms.", "dr.", "st.", "gen.", "de", "da", "del", "van", "von", "la", "le"):
+            return True
+        c = fr[k + 1][2] if k + 1 < len(fr) else ""
+        if a[:1].isupper() and b.lower() in ("de", "da", "del", "van", "von", "la", "le") and c[:1].isupper():
+            return True
+        return a[:1].isupper() and b[:1].isupper() and not re.search(r"[,;:.!?]$", a)
+    validos = [k for k in validos if not _en_nombre(k)] or validos
     if not validos:
         return [fr]
     mejores = [k for k in validos if re.search(r"[,;:]$", fr[k - 1][2])]
