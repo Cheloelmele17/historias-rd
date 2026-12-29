@@ -1161,7 +1161,7 @@ def dibujar_escena(L, img, e, t, tg, anios, tarjeta, siguiente):
         if abajo:
             u = L.pastilla(abajo, L.px(64))
             L.pegar(img, u, W / 2, cy + b.height * 0.5 + L.px(40), resorte(t - 0.3, 0.3))
-        if n["unidad"] and e.get("etiqueta"):
+        if n["unidad"] and e.get("etiqueta") and norm(e["etiqueta"]) != norm(n["unidad"]):
             lab = L.bloque(tuple((w.upper(), False) for w in e["etiqueta"].split()), L.px(56), int(W * 0.8), borde=L.px(6))
             L.pegar(img, lab, W / 2, cy + b.height * 0.5 + L.px(150), ease_out((t - 0.45) / 0.3), ease_out((t - 0.45) / 0.3))
     elif tipo == "barras":
