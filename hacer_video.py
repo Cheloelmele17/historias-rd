@@ -887,7 +887,9 @@ def main():
             clips = [e for e in escenas if e.get("clip")]
             nuevo = True
             print(f"Estilo nuevo listo en {time.time() - t0:.0f} s")
-        except Exception:
+        except BaseException as ex:  # también cuando la IA no responde (SystemExit): nunca nos quedamos sin video
+            if isinstance(ex, KeyboardInterrupt):
+                raise
             traceback.print_exc()
             print("El estilo nuevo falló: sale el video con el estilo de antes")
     portada = hacer_portada(fotos[0], numero, g["portada"], g.get("resaltar", ""), categoria)
