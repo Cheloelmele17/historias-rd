@@ -7,7 +7,7 @@
 #   video        -> Pillow + ffmpeg, 1080x1920
 # Resultado: salida/video.mp4, salida/portada.jpg, salida/descripcion.txt, salida/guion.txt
 # Prueba sin internet: python3 hacer_video.py --prueba-local
-import asyncio, datetime, io, json, os, pathlib, random, re, subprocess, sys, time
+import asyncio, datetime, io, json, os, pathlib, random, re, subprocess, sys, time, traceback
 import urllib.error, urllib.parse, urllib.request
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
@@ -36,6 +36,10 @@ UA = "DatoDiarioBot/1.0 (https://github.com/Cheloelmele17/historias-rd)"
 CATEGORIAS = ["INVENTIONS", "MONEY HISTORY", "FAMOUS COMPANIES", "EVERYDAY THINGS", "TECHNOLOGY",
               "BUSINESS LEGENDS", "INVENTIONS", "HUMAN BODY", "ECONOMICS", "SPACE"]
 PRUEBA = "--prueba-local" in sys.argv
+# Estilo nuevo (escenas por frase, gráficos, mascota). Si falla, sale el estilo viejo. ESTILO_NUEVO=0 lo apaga.
+ESTILO_NUEVO = os.environ.get("ESTILO_NUEVO", "0") == "1"
+# NO_REGISTRO=1: video de prueba (no se anota en registro.txt)
+NO_REGISTRO = os.environ.get("NO_REGISTRO", "0") == "1"
 
 
 def s(v):
@@ -808,10 +812,26 @@ def main():
         fotos, creditos = bajar_fotos(fotos_commons(art["titulo"], g.get("busquedas", [])))
         if len(fotos) < 3:
             raise SystemExit("No hay suficientes fotos reales del tema; hoy no se hace video")
+
+    video = SAL / "video.mp4"
+    nuevo = False
+    if ESTILO_NUEVO and not PRUEBA:
+        try:
+            import estilo
+            t0 = time.time()
+            categoria, cred_nuevo, escenas = estilo.hacer_short(sys.modules[__name__], art, g, mp3, palabras,
+                                                                 g["narracion"] + cierre_hablado, numero, CATEGORIAS, categoria, video)
+            creditos += cred_nuevo
+            clips = [e for e in escenas if e.get("clip")]
+            nuevo = True
+            print(f"Estilo nuevo listo en {time.time() - t0:.0f} s")
+        except Exception:
+            traceback.print_exc()
+            print("El estilo nuevo falló: sale el video con el estilo de antes")
+    portada = hacer_portada(fotos[0], numero, g["portada"], g.get("resaltar", ""), categoria)
+    if not nuevo and not PRUEBA:
         clips, creditos_clips = clips_pexels([str(c) for c in (g.get("clips") or []) if str(c).strip()])
         creditos += creditos_clips
-
-    portada = hacer_portada(fotos[0], numero, g["portada"], g.get("resaltar", ""), categoria)
     if PRUEBA:
         clips = []
         for i in range(2):  # clips falsos para probar el armado (uno vertical, uno horizontal)
@@ -820,14 +840,20 @@ def main():
             correr(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"testsrc2=size={tam}:rate=25:duration=4",
                     "-c:v", "libx264", "-pix_fmt", "yuv420p", str(ruta)])
             clips.append(ruta)
-    cuadros_img = [cuadro_vertical(f, i) for i, f in enumerate(fotos[1:] or fotos)]  # la 1.ª foto ya es la portada
-    medios = intercalar(cuadros_img, clips)
-    print("Orden del video:", ", ".join(t for t, _ in medios))
-    marco_png = hacer_marco(numero)
-    cierre = hacer_cierre(fotos[-1], numero)
-    ass = subtitulos(palabras, g["narracion"], duracion(mp3), PORTADA_SEG)
-    video = SAL / "video.mp4"
-    armar_video(portada, medios, marco_png, cierre, mp3, ass, video)
+    if not nuevo:
+        cuadros_img = [cuadro_vertical(f, i) for i, f in enumerate(fotos[1:] or fotos)]  # la 1.ª foto ya es la portada
+        medios = intercalar(cuadros_img, clips)
+        print("Orden del video:", ", ".join(t for t, _ in medios))
+        marco_png = hacer_marco(numero)
+        cierre = hacer_cierre(fotos[-1], numero)
+        if palabras and not PRUEBA:  # las palabras de edge-tts vienen sin puntos: se les pone la puntuación del guion
+            try:
+                import estilo
+                palabras = estilo.alinear(palabras, g["narracion"] + cierre_hablado) or palabras
+            except Exception as e:
+                print(f"  no se pudo alinear la puntuación: {e}")
+        ass = subtitulos(palabras, g["narracion"], duracion(mp3), PORTADA_SEG)
+        armar_video(portada, medios, marco_png, cierre, mp3, ass, video)
 
     Image.open(portada).convert("RGB").save(SAL / "portada.jpg", quality=92)
     tags = " ".join(h if h.startswith("#") else "#" + h for h in g.get("hashtags", []))
@@ -845,7 +871,7 @@ def main():
     (SAL / "guion.txt").write_text(
         f"{SERIE} #{numero:03d}\nFuente (solo para ti, no va en el post): {art['titulo']} — {art['url']}\n\n"
         f"{g['narracion']}{nota}\n\nEN ESPAÑOL (solo para ti):\n{g.get('traduccion_es', '')}\n\nCréditos de las fotos:\n" + "\n".join(creditos) + "\n", encoding="utf-8")
-    if not PRUEBA:
+    if not PRUEBA and not NO_REGISTRO:
         with open(RAIZ / "registro.txt", "a", encoding="utf-8") as fh:
             fh.write(f"{hoy} | #{numero:03d} | {categoria} | {art['titulo']} | {os.environ.get('TURNO', 'M')}\n")
     print(f"Listo: {video} ({duracion(video):.1f} s)")

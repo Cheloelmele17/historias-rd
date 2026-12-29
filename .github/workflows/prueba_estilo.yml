@@ -1,0 +1,48 @@
+# PRUEBA del estilo nuevo: hace un short y lo deja como "artifact" para revisarlo.
+# NO publica en Facebook, NO manda a TikTok, NO toca registro.txt ni el release "ultimo".
+name: Prueba estilo nuevo
+on:
+  push:
+    branches: [estilo-nuevo]
+    paths: [estilo.py, hacer_video.py, .github/workflows/prueba_estilo.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: prueba-estilo
+jobs:
+  prueba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar ffmpeg, voz y letra
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          pip install -q --break-system-packages edge-tts pillow numpy || pip install -q edge-tts pillow numpy
+          mkdir -p fuentes
+          curl -sSL -o fuentes/Poppins-ExtraBold.ttf https://github.com/google/fonts/raw/main/ofl/poppins/Poppins-ExtraBold.ttf
+      - name: Hacer el short de prueba
+        env:
+          PYTHONUNBUFFERED: "1"
+          ESTILO_NUEVO: "1"
+          NO_REGISTRO: "1"
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          USUARIO_TIKTOK: ${{ vars.USUARIO_TIKTOK }}
+        run: |
+          inicio=$(date +%s)
+          python3 hacer_video.py
+          echo "Tardó $(( $(date +%s) - inicio )) segundos"
+          echo "===== GUION ====="; cat salida/guion.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: short-prueba
+          path: |
+            salida/video.mp4
+            salida/portada.jpg
+            salida/guion.txt
+            salida/descripcion.txt
+          retention-days: 7
