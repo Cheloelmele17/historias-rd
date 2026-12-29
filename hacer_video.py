@@ -122,7 +122,9 @@ def proveedores():
         elegidos = [m for m in preferidos if m in ids]
         elegidos += [m for m in ids if m not in elegidos and any(k in m for k in ("gpt-oss", "llama-3", "llama-4", "qwen", "kimi"))
                      and not any(k in m for k in ("guard", "whisper", "tts", "prompt"))]
-        for m in (elegidos or preferidos[:2])[:4]:
+        if os.environ.get("PRIORIDAD") == "largo":  # el video largo usa primero los de respaldo: el mejor queda para los shorts
+            elegidos = [m for m in elegidos if "gpt-oss" not in m] + [m for m in elegidos if "gpt-oss" in m]
+        for m in (elegidos or preferidos[:2])[:5]:
             yield (f"groq:{m}", "https://api.groq.com/openai/v1/chat/completions", m, clave)
     clave = os.environ.get("GEMINI_API_KEY", "").strip()
     if clave:
@@ -202,6 +204,17 @@ def temas_de_tendencia(usados):
     t = [x for x in (r.get("titulos") or []) if isinstance(x, str)][:3]
     print(f"  tendencias que encajan con el canal: {t or 'ninguna'}")
     return t
+
+
+def tema_del_largo(hoy):
+    """Si el video largo de hoy ya está listo (lo hace otro robot a las 6 AM), el short de la mañana usa su tema."""
+    if os.environ.get("TURNO", "M") != "A" or PRUEBA:
+        return None
+    try:
+        j = json.loads((RAIZ / "docs" / "largo_hoy.json").read_text(encoding="utf-8"))
+        return j if j.get("fecha") == hoy and j.get("articulo") else None
+    except Exception:
+        return None
 
 
 def escoger_tema(categoria, usados):
@@ -837,6 +850,7 @@ def main():
     numero = len(reg) + 1
     categoria = CATEGORIAS[(numero - 1) % len(CATEGORIAS)]
 
+    largo = None
     if PRUEBA:
         art = {"titulo": "Prueba", "url": ""}
         g = {"titulo": "Prueba", "portada": "Este lago guarda un secreto", "resaltar": "secreto",
@@ -851,7 +865,16 @@ def main():
     else:
         usados = [l.split("|")[3].strip() for l in reg]
         print(f"{SERIE} #{numero:03d} · categoría: {categoria}", flush=True)
-        art = escoger_tema(categoria, usados)
+        art, largo = None, tema_del_largo(hoy)
+        if largo:  # el short de la mañana sale del MISMO tema del video largo que ya está listo
+            try:
+                art = wiki_articulo(largo["articulo"])
+                print(f"Tema del video largo de hoy: {art['titulo']}")
+            except Exception as e:
+                print(f"  no se pudo abrir el tema del largo: {e}")
+                art, largo = None, None
+        if not art:
+            art = escoger_tema(categoria, usados)
         angulo = ANGULOS[(numero - 1) % len(ANGULOS)]
         print(f"Ángulo de la historia: {angulo.split(':')[0]}")
         g, revisar = escribir_guion(art, f"STORY ANGLE for this video (use it only if the article supports it): {angulo}")
@@ -861,7 +884,8 @@ def main():
             g["traduccion_es"] = str(tr.get("es", "")).translate(RAROS)
         except BaseException as e:
             print(f"  sin traducción: {e}")
-        cierre_hablado = f" Follow for {SERIE.lower()} number {numero + 1}."
+        cierre_hablado = (" Watch the full story on our YouTube channel, and follow for more." if largo
+                          else f" Follow for {SERIE.lower()} number {numero + 1}.")
         hablado = para_hablar(g["narracion"]) + cierre_hablado
         mp3, palabras = narrar(hablado, numero=numero)
         if duracion(mp3) + CIERRE_SEG < 61.5:
@@ -882,7 +906,8 @@ def main():
             import estilo
             t0 = time.time()
             categoria, cred_nuevo, escenas = estilo.hacer_short(sys.modules[__name__], art, g, mp3, palabras,
-                                                                 g["narracion"] + cierre_hablado, numero, CATEGORIAS, categoria, video)
+                                                                 g["narracion"] + cierre_hablado, numero, CATEGORIAS, categoria, video,
+                                                                 siguiente="FULL STORY ON YOUTUBE" if largo else "")
             creditos += cred_nuevo
             clips = [e for e in escenas if e.get("clip")]
             nuevo = True

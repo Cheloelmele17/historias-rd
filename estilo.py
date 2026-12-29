@@ -131,8 +131,18 @@ def partir(fr, maximo=4.2):
     return partir(fr[:corte], maximo) + partir(fr[corte:], maximo)
 
 
-def planear(tokens, dur_voz):
-    """tokens: [(ini, fin, palabra)] de toda la narración + el cierre hablado. Devuelve escenas."""
+CAP_RE = re.compile(r"^Chapter (\d+)[:.]\s*(.*?)[.!]?$", re.I)
+
+
+def set_fps(v):
+    """El short va a 30 cuadros por segundo; el video largo a 24 (tarda menos y pesa menos)."""
+    global FPS
+    FPS = v
+
+
+def planear(tokens, dur_voz, max_anios=4):
+    """tokens: [(ini, fin, palabra)] de toda la narración + el cierre hablado. Devuelve escenas.
+    En el video largo, las frases "Chapter 2: The Rivalry." son la portada de cada capítulo."""
     grupos = []
     lista = frases(tokens)
     for k, fr in enumerate(lista):
@@ -143,7 +153,8 @@ def planear(tokens, dur_voz):
     for p, k in grupos:
         if unidas and k != len(lista) - 1:
             prev, kp = unidas[-1]
-            if kp != len(lista) - 1 and (prev[-1][1] - prev[0][0] < 1.6 or p[-1][1] - p[0][0] < 1.0) \
+            es_cap = CAP_RE.match(" ".join(w for _, _, w in prev)) or CAP_RE.match(" ".join(w for _, _, w in p))
+            if kp != len(lista) - 1 and not es_cap and (prev[-1][1] - prev[0][0] < 1.6 or p[-1][1] - p[0][0] < 1.0) \
                     and p[-1][1] - prev[0][0] <= 4.5 and not prev[-1][2].endswith("?"):
                 unidas[-1] = (prev + p, k)
                 continue
@@ -163,8 +174,11 @@ def planear(tokens, dur_voz):
         nums = numeros_de(e["texto"])
         anios = [n for n in nums if n["anio"]]
         grandes = [n for n in nums if not n["anio"] and (n["dolar"] or n["unidad"] or n["valor"] >= 100)]
+        cap = CAP_RE.match(e["texto"])
         if e["cierre"]:
             e["tipo"] = "cierre"
+        elif cap:
+            e["tipo"], e["cap_n"], e["cap_titulo"] = "capitulo", int(cap.group(1)), cap.group(2).strip()
         elif e["i"] == 0:
             e["tipo"] = "gancho"
         elif ultima_pregunta is not None and e["i"] >= ultima_pregunta:
@@ -183,7 +197,7 @@ def planear(tokens, dur_voz):
     for k, e in enumerate(escenas):
         if e["tipo"] != "anio":
             continue
-        if usadas >= 4 or (k > 0 and escenas[k - 1]["tipo"] == "anio"):
+        if usadas >= max_anios or (k > 0 and escenas[k - 1]["tipo"] == "anio"):
             e["tipo"] = "medio"
         else:
             usadas += 1
@@ -249,11 +263,15 @@ def _frase_por_defecto(texto, clave):
 
 
 def plan_ia(hv, escenas, titulo, categorias):
-    lista = [{"i": e["i"], "texto": e["texto"]} for e in escenas if not e["cierre"]]
-    r, quien = hv.preguntar(SISTEMA_PLAN.format(cats=", ".join(sorted(set(categorias)))),
-                            f"TOPIC (Wikipedia article): {titulo}\n\nSCENES:\n{json.dumps(lista, ensure_ascii=False)}", temperatura=0.3)
-    print(f"Plan de escenas ({quien})")
-    por_i = {int(x.get("i", -1)): x for x in r.get("escenas", []) if isinstance(x, dict) and str(x.get("i", "")).lstrip("-").isdigit()}
+    lista = [{"i": e["i"], "texto": e["texto"]} for e in escenas if not e["cierre"] and e["tipo"] != "capitulo"]
+    por_i, r = {}, {}
+    for k in range(0, len(lista), 30):  # el video largo tiene muchas escenas: se planean de 30 en 30
+        r1, quien = hv.preguntar(SISTEMA_PLAN.format(cats=", ".join(sorted(set(categorias)))),
+                                 f"TOPIC (Wikipedia article): {titulo}\n\nSCENES:\n{json.dumps(lista[k:k + 30], ensure_ascii=False)}", temperatura=0.3)
+        print(f"Plan de escenas {k // 30 + 1} ({quien})")
+        if not r:
+            r = r1
+        por_i.update({int(x.get("i", -1)): x for x in r1.get("escenas", []) if isinstance(x, dict) and str(x.get("i", "")).lstrip("-").isdigit()})
     for e in escenas:
         x = por_i.get(e["i"], {})
         e["foto_q"] = str(x.get("foto") or "")[:80]
@@ -950,7 +968,7 @@ def subtitulo_trozos(e):
     return trozos
 
 
-def renderizar(esc, lienzo, mp3, dur_voz, cierre_seg, salida, tmp, siguiente="", sfx=True):
+def renderizar(esc, lienzo, mp3, dur_voz, cierre_seg, salida, tmp, siguiente="", sfx=True, x264=("-crf", "20")):
     """Dibuja todo el video y lo codifica. esc: escenas con tipo, palabras, foto/clip."""
     L, W, H = lienzo, lienzo.W, lienzo.H
     total = dur_voz + cierre_seg
@@ -959,6 +977,11 @@ def renderizar(esc, lienzo, mp3, dur_voz, cierre_seg, salida, tmp, siguiente="",
     sonidos = []  # (segundo, tipo)
     # cosas que se preparan por escena
     anios = [e["anio"] for e in esc if e["tipo"] == "anio"]
+    cap = None
+    for e in esc:
+        if e["tipo"] == "capitulo":
+            cap = e["cap_n"]
+        e["cap_actual"] = cap if e["tipo"] not in ("capitulo", "pregunta", "cierre") else None
     sentido = 1
     for e in esc:
         e["n"] = int(round(e["fin"] * FPS)) - int(round(e["ini"] * FPS))
@@ -971,7 +994,7 @@ def renderizar(esc, lienzo, mp3, dur_voz, cierre_seg, salida, tmp, siguiente="",
             sonidos += [(e["ini"] + 0.1 + k * 0.07, "tic") for k in range(14)]
     video = subprocess.Popen(
         ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", str(tmp / "solo_video.mp4")],
+         "-c:v", "libx264", "-preset", "veryfast", *x264, "-pix_fmt", "yuv420p", str(tmp / "solo_video.mp4")],
         stdin=subprocess.PIPE)
     t0 = time.time()
     hecho = 0
@@ -998,8 +1021,10 @@ def renderizar(esc, lienzo, mp3, dur_voz, cierre_seg, salida, tmp, siguiente="",
             img = fuente_medio.cuadro(t) if fuente_medio else L.fondo(tg)
             dibujar_escena(L, img, e, t, tg, anios, tarjeta, siguiente)
             # subtítulos arriba (no en la pregunta final ni en el cierre: ahí el texto ya está en pantalla)
-            if e["tipo"] not in ("pregunta", "cierre", "aviso"):
+            if e["tipo"] not in ("pregunta", "cierre", "aviso", "capitulo"):
                 dibujar_subtitulo(L, img, e, tg)
+            if L.W > L.H and e.get("cap_actual"):
+                insignia_capitulo(L, img, e["cap_actual"])
             img = efectos_de_camara(L, img, e, t, k, gidx, barridos)
             img.paste(L.vineta, (0, 0), L.vineta)
             img.paste(L.grano[(gidx // 2) % 3], (0, 0), L.grano[(gidx // 2) % 3])
@@ -1058,7 +1083,7 @@ def hacer_tarjeta(L, ruta):
     """Foto dentro de una tarjeta con borde menta y sombra (para fotos horizontales o de detalle)."""
     foto = Image.open(ruta).convert("RGB")
     W, H = L.W, L.H
-    maxw, maxh = (int(W * 0.86), int(H * 0.50)) if H > W else (int(W * 0.56), int(H * 0.66))
+    maxw, maxh = (int(W * 0.86), int(H * 0.50)) if H > W else (int(W * 0.52), int(H * 0.56))
     r = min(maxw / foto.width, maxh / foto.height)
     fw, fh = int(foto.width * r), int(foto.height * r)
     foto = foto.resize((fw, fh), Image.LANCZOS)
@@ -1086,8 +1111,12 @@ def dibujar_subtitulo(L, img, e, tg):
             break
     if not actual:
         return
-    if e["tipo"] in ("foto", "clip", "gancho"):
-        img.paste(L.sombra_arriba, (0, 0), L.sombra_arriba)
+    if e["tipo"] in ("foto", "clip", "gancho", "tarjeta"):
+        if L.H > L.W:
+            img.paste(L.sombra_arriba, (0, 0), L.sombra_arriba)
+        else:  # en horizontal los subtítulos van abajo: la sombra también
+            abajo = L.sombra_arriba.transpose(Image.FLIP_TOP_BOTTOM)
+            img.paste(abajo, (0, L.H - abajo.height), abajo)
     clave = norm(e.get("clave", ""))
     partes = []
     for _, _, w in actual:
@@ -1098,7 +1127,7 @@ def dibujar_subtitulo(L, img, e, tg):
     cajas = L._cajas.get(("b", tuple(partes), L.px(100), ancho, MENTA, "c", None, True), [])
     dt = tg - actual[0][0]
     esc = 0.82 + 0.18 * ease_out(dt / 0.12) if dt >= 0 else 0.82
-    cy = L.H * (0.245 if L.H > L.W else 0.18)
+    cy = L.H * (0.245 if L.H > L.W else 0.83)
     if cajas:  # marcador menta que se pinta de izquierda a derecha detrás de la palabra clave
         prog = 0.25 + 0.75 * ease_out(dt / 0.16)
         x0, y0 = L.W / 2 - bloque.width * esc / 2, cy - bloque.height * esc / 2
@@ -1141,10 +1170,10 @@ def dibujar_escena(L, img, e, t, tg, anios, tarjeta, siguiente):
                 tarjeta["rot"] = c.rotate(ang, resample=Image.BILINEAR, expand=True)
             rot = tarjeta["rot"]
         flota = math.sin(tg * 2.2) * L.px(10)
-        L.pegar(img, rot, W / 2, H * (0.56 if vertical else 0.55) + flota, resorte(t, 0.5) * (1 + 0.03 * ease_io(t / dur)))
-        if e.get("frase"):
+        L.pegar(img, rot, W / 2, H * (0.56 if vertical else 0.42) + flota, resorte(t, 0.5) * (1 + 0.03 * ease_io(t / dur)))
+        if e.get("frase") and vertical:
             p = L.pastilla(e["frase"].upper(), L.px(44))
-            L.pegar(img, p, W / 2, H * (0.56 if vertical else 0.55) + rot.height * 0.5 + L.px(10), resorte(t - 0.25, 0.3))
+            L.pegar(img, p, W / 2, H * 0.56 + rot.height * 0.5 + L.px(10), resorte(t - 0.25, 0.3))
         credito(L, img, e.get("fuente", ""))
     elif tipo == "numero":
         n = e["numero"]
@@ -1155,7 +1184,7 @@ def dibujar_escena(L, img, e, t, tg, anios, tarjeta, siguiente):
         largo = len(txt)
         tam = L.px(250 if largo <= 4 else 210 if largo <= 6 else 165 if largo <= 9 else 130)
         b = L.bloque(((txt, True),), tam, int(W * 0.95), borde=L.px(12))
-        cy = H * (0.52 if vertical else 0.50)
+        cy = H * (0.52 if vertical else 0.36)
         L.pegar(img, b, W / 2, cy, resorte(t, 0.6) * (1 + 0.025 * math.sin(tg * 6) * (p >= 1)))
         abajo = n["unidad"] or (e.get("etiqueta") or "").upper()
         if abajo:
@@ -1183,6 +1212,8 @@ def dibujar_escena(L, img, e, t, tg, anios, tarjeta, siguiente):
             L.pegar(img, b, W / 2, cy, resorte(t - 0.12 * (len(visibles) - 1), 0.85))
     elif tipo == "aviso":
         dibujar_aviso(L, img, e, t, tg)
+    elif tipo == "capitulo":
+        dibujar_capitulo(L, img, e, t, tg)
     elif tipo == "pregunta":
         q = L.bloque((("?", True),), L.px(330), W, borde=L.px(14))
         L.pegar(img, q.rotate(8 * math.sin(tg * 2.4), resample=Image.BILINEAR, expand=True), W / 2, H * (0.27 if vertical else 0.28),
@@ -1197,7 +1228,7 @@ def dibujar_escena(L, img, e, t, tg, anios, tarjeta, siguiente):
         salto = abs(math.sin(tg * 3.2)) * L.px(34)
         cy = H * (0.40 if vertical else 0.42)
         L.pegar(img, m, W / 2, cy - salto, resorte(t, 0.3))
-        boton = L.pastilla("FOLLOW", L.px(84))
+        boton = L.pastilla(getattr(L, "boton", "FOLLOW"), L.px(84))
         L.pegar(img, boton, W / 2, cy + m.height * 0.62, resorte(t - 0.2, 0.4) * (1 + 0.05 * math.sin(tg * 6)))
         sub = L.bloque(tuple((w, False) for w in (siguiente or f"FOR FACT #{L.numero + 1:03d}").split()), L.px(64), int(W * 0.8), borde=L.px(7))
         L.pegar(img, sub, W / 2, cy + m.height * 0.62 + boton.height + L.px(40), ease_out((t - 0.35) / 0.3), ease_out((t - 0.35) / 0.3))
@@ -1206,6 +1237,42 @@ def dibujar_escena(L, img, e, t, tg, anios, tarjeta, siguiente):
             L.pegar(img, us, W / 2, cy + m.height * 0.62 + boton.height + L.px(130))
         donde = L.bloque((("YOUTUBE", False), ("·", True), ("TIKTOK", False), ("·", True), ("FACEBOOK", False)), L.px(34), W, borde=L.px(4))
         L.pegar(img, donde, W / 2, cy + m.height * 0.62 + boton.height + L.px(200), ease_out((t - 0.5) / 0.3), ease_out((t - 0.5) / 0.3))
+
+
+def circulo_numero(L, n, diam):
+    llave = ("circ", n, diam)
+    if llave not in L._cache:
+        k = 3
+        D = diam * k
+        im = Image.new("RGBA", (D, D), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        d.ellipse([0, 0, D - 1, D - 1], fill=NOCHE + (235,))
+        d.ellipse([D * 0.04, D * 0.04, D * 0.96, D * 0.96], outline=MENTA, width=int(D * 0.07))
+        f = L.fuente(int(D * 0.5))
+        tw = d.textlength(str(n), font=f)
+        asc, desc = f.getmetrics()
+        d.text(((D - tw) / 2, (D - asc - desc) / 2 + D * 0.02), str(n), font=f, fill=MENTA)
+        L._cache[llave] = im.resize((diam, diam), Image.LANCZOS)
+    return L._cache[llave]
+
+
+def dibujar_capitulo(L, img, e, t, tg):
+    """Portada de capítulo (video largo): número en un círculo menta y el título grande."""
+    W, H = L.W, L.H
+    c = circulo_numero(L, e["cap_n"], L.px(260))
+    L.pegar(img, c, W / 2, H * 0.36, resorte(t, 0.3))
+    eti = L.pastilla(f"CHAPTER {e['cap_n']}", L.px(40))
+    L.pegar(img, eti, W / 2, H * 0.36 + c.height / 2 + L.px(50), ease_out((t - 0.15) / 0.3), ease_out((t - 0.15) / 0.3))
+    if e.get("cap_titulo"):
+        b = L.bloque(tuple((w.upper(), False) for w in e["cap_titulo"].split()), L.px(96), int(W * 0.8), borde=L.px(9))
+        dy = (1 - ease_out((t - 0.25) / 0.4)) * L.px(60)
+        L.pegar(img, b, W / 2, H * 0.36 + c.height / 2 + L.px(110) + b.height / 2 + dy, 1.0, ease_out((t - 0.25) / 0.3))
+
+
+def insignia_capitulo(L, img, n):
+    """Circulito con el número del capítulo, arriba a la derecha, durante todo el capítulo."""
+    c = circulo_numero(L, n, L.px(96))
+    img.paste(c, (L.W - c.width - L.px(44), L.px(36)), c)
 
 
 def dibujar_aviso(L, img, e, t, tg):

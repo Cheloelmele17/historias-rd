@@ -20,6 +20,19 @@ label{font-size:13px;color:#2EF2C2;font-weight:700;display:block;margin-top:14px
 <label>DESCRIPCIÓN (TikTok y YouTube)</label><div class="t" id="de"></div><button class="b o" onclick="cp('de',this)">📋 Copiar descripción</button>
 <div class="paso"><b>YouTube:</b> Compartir → YouTube → pega el título → en la descripción pega la descripción → Subir.<br>
 <b>TikTok:</b> Compartir → TikTok (o abre el borrador que te llegó) → pega la descripción → Publicar.</div>
+<div id="lg" style="display:none">
+<h1 style="margin-top:28px">🎬 Video largo para YouTube</h1><div class="s" id="lgm"></div>
+<video id="lv" controls playsinline preload="metadata"></video>
+<button class="b m" id="lsh" onclick="compartirLargo()">📤 Compartir video largo (YouTube)</button>
+<a class="b p" id="ld" download="largo.mp4">⬇️ Descargar video largo</a>
+<a class="b p" id="lmi" download="miniatura.jpg">🖼️ Descargar miniatura</a>
+<label>TÍTULO</label><div class="t" id="lti"></div><button class="b o" onclick="cp('lti',this)">📋 Copiar título</button>
+<label>DESCRIPCIÓN (con capítulos)</label><div class="t" id="lde"></div><button class="b o" onclick="cp('lde',this)">📋 Copiar descripción</button>
+<label>ETIQUETAS</label><div class="t" id="let"></div><button class="b o" onclick="cp('let',this)">📋 Copiar etiquetas</button>
+<div class="paso"><b>1. Sube primero el video largo:</b> Compartir → YouTube (o súbelo en YouTube Studio) → pega título, descripción y etiquetas → en "Miniatura" sube la que descargaste → Publicar.<br>
+<b>2. Después sube el short</b> (arriba en esta página).<br>
+<b>3. Enlazar el short con el largo:</b> en YouTube Studio → Contenido → Shorts → toca el short → en <b>"Video relacionado"</b> escoge el video largo de hoy → Guardar. Así sale un botón en el short que lleva al largo.</div>
+</div>
 </div><script>
 let archivo=null;
 function cp(id,b){navigator.clipboard.writeText(document.getElementById(id).innerText).then(()=>{const t=b.innerText;b.innerText='✅ Copiado';setTimeout(()=>b.innerText=t,1500)})}
@@ -33,7 +46,25 @@ async function compartir(){
   else{alert('Este navegador no deja compartir videos. Usa Descargar.');}
  }catch(e){b.innerText='📤 Compartir video (YouTube / TikTok)';if(e.name!=='AbortError')alert('No se pudo: '+e.message);}
 }
+let archivoL=null;
+async function compartirLargo(){
+ const b=document.getElementById('lsh');
+ try{
+  if(!archivoL){b.innerText='⏳ Preparando video (es grande)…';const r=await fetch(document.getElementById('lv').src);
+   archivoL=new File([await r.blob()],'largo.mp4',{type:'video/mp4'});}
+  b.innerText='📤 Compartir video largo (YouTube)';
+  if(navigator.canShare&&navigator.canShare({files:[archivoL]})){await navigator.share({files:[archivoL]});}
+  else{alert('Este navegador no deja compartir este video. Usa Descargar.');}
+ }catch(e){b.innerText='📤 Compartir video largo (YouTube)';if(e.name!=='AbortError')alert('No se pudo: '+e.message+'. Usa Descargar.');}
+}
 fetch('ultimo.json?x='+Date.now()).then(r=>r.json()).then(j=>{
+ if(j.largo){const L=j.largo;document.getElementById('lg').style.display='block';
+  fetch('largo.mp4',{method:'HEAD'}).then(r=>{const u=r.ok?'largo.mp4?v='+j.version:L.video;document.getElementById('lv').src=u;document.getElementById('ld').href=u;
+   if(!r.ok)document.getElementById('lsh').style.display='none';}).catch(()=>{document.getElementById('lv').src=L.video;document.getElementById('ld').href=L.video;});
+  document.getElementById('lmi').href='miniatura_largo.jpg?v='+j.version;
+  document.getElementById('lgm').innerText=(L.minutos?L.minutos+' minutos · ':'')+'mismo tema del short';
+  document.getElementById('lti').innerText=L.titulo||'';document.getElementById('lde').innerText=L.descripcion||'';
+  document.getElementById('let').innerText=(L.etiquetas||[]).join(', ');}
  document.getElementById('n').innerText='FACT #'+j.numero+' · '+j.categoria;
  document.getElementById('f').innerText='Hecho: '+j.fecha;
  const u='video.mp4?v='+j.version; document.getElementById('v').src=u; document.getElementById('d').href=u;

@@ -1,0 +1,93 @@
+# VIDEO LARGO diario para YouTube (horizontal, 4 a 6 min). Se hace temprano (desde las 6:00 AM hora RD)
+# para que el short de las 8 AM salga del MISMO tema e invite a verlo. Si falla o se tarda, el short sale normal.
+# NO publica nada: deja el video en el release "largo" y el tema en docs/largo_hoy.json. La subida a YouTube la hace Ramón.
+name: Video largo
+on:
+  schedule:
+    - cron: "0,20,40 10,11 * * *"   # 6:00 a 7:40 AM hora RD (el primero que corre lo hace; los demás ven que ya está)
+  workflow_dispatch:
+    inputs:
+      forzar:
+        description: "si = hacerlo aunque ya esté hecho hoy"
+        default: "no"
+permissions:
+  contents: write
+concurrency: video-largo
+jobs:
+  largo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: ¿Toca hacer el largo?
+        id: toca
+        env:
+          FORZAR: ${{ inputs.forzar }}
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os, pathlib
+          ahora = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-4)))
+          hoy = str(ahora.date())
+          hecho = False
+          p = pathlib.Path("docs/largo_hoy.json")
+          if p.exists():
+              try:
+                  hecho = json.loads(p.read_text(encoding="utf-8")).get("fecha") == hoy
+              except Exception:
+                  pass
+          # el short de la mañana ya salió: no tiene sentido hacer el largo de su tema después
+          reg = pathlib.Path("registro.txt").read_text(encoding="utf-8").splitlines() if pathlib.Path("registro.txt").exists() else []
+          short_hecho = any(l.split("|")[0].strip() == hoy and l.split("|")[-1].strip() == "A" for l in reg if l.count("|") >= 4)
+          si = os.environ.get("FORZAR") == "si" or (not hecho and not short_hecho and 5 <= ahora.hour < 8)
+          print(f"hoy={hoy} largo_hecho={hecho} short_hecho={short_hecho} -> {'HACER' if si else 'no toca'}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"si={'true' if si else 'false'}\nfecha={hoy}\n")
+          PY
+      - name: Instalar ffmpeg, voz, letra y CLIP
+        if: steps.toca.outputs.si == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          pip install -q --break-system-packages edge-tts pillow numpy
+          pip install -q --break-system-packages torch torchvision --index-url https://download.pytorch.org/whl/cpu || true
+          pip install -q --break-system-packages open_clip_torch || true
+          mkdir -p fuentes
+          curl -sSL -o fuentes/Poppins-ExtraBold.ttf https://github.com/google/fonts/raw/main/ofl/poppins/Poppins-ExtraBold.ttf
+      - name: Guardar el modelo CLIP entre corridas
+        if: steps.toca.outputs.si == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: clip-vit-b-32
+      - name: Hacer el video largo
+        if: steps.toca.outputs.si == 'true'
+        env:
+          PYTHONUNBUFFERED: "1"
+          LIMITE_MIN: "40"
+          FECHA_TURNO: ${{ steps.toca.outputs.fecha }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          USUARIO_TIKTOK: ${{ vars.USUARIO_TIKTOK }}
+        run: |
+          python3 video_largo.py
+          echo "===== TÍTULO ====="; cat salida_largo/titulo.txt; echo "===== DESCRIPCIÓN ====="; cat salida_largo/descripcion.txt
+      - name: Dejar el largo en el release "largo" y anotar el tema del día
+        if: steps.toca.outputs.si == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete largo -y --cleanup-tag || true
+          gh release create largo salida_largo/largo.mp4 salida_largo/miniatura.jpg salida_largo/titulo.txt salida_largo/descripcion.txt \
+            salida_largo/etiquetas.txt salida_largo/guion.txt --title "Video largo: $(head -1 salida_largo/titulo.txt)" \
+            --notes "Video largo para YouTube (lo sube Ramón)." --latest=false
+          cp salida_largo/tema.json docs/largo_hoy.json
+          git config user.name "robot-dato"
+          git config user.email "robot-dato@users.noreply.github.com"
+          git add docs/largo_hoy.json
+          git commit -m "Video largo del $(date -u +%Y-%m-%d)" || echo "sin cambios"
+          git pull --rebase -q || true
+          git push

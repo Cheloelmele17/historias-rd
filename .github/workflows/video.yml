@@ -21,7 +21,7 @@ concurrency: video
 jobs:
   video:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -109,10 +109,19 @@ jobs:
           desc = pathlib.Path("salida/descripcion.txt").read_text(encoding="utf-8").strip()
           ahora = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-4)))
           pathlib.Path("docs").mkdir(exist_ok=True)
-          pathlib.Path("docs/ultimo.json").write_text(json.dumps({
+          datos = {
               "numero": p[1].lstrip("#"), "categoria": p[2], "titulo": desc.splitlines()[0], "descripcion": desc,
               "fecha": ahora.strftime("%d/%m/%Y %I:%M %p"), "version": ahora.strftime("%Y%m%d%H%M"),
-              "video": "https://github.com/Cheloelmele17/historias-rd/releases/download/ultimo/video.mp4"}, ensure_ascii=False, indent=1), encoding="utf-8")
+              "video": "https://github.com/Cheloelmele17/historias-rd/releases/download/ultimo/video.mp4"}
+          # el video largo de hoy (mismo tema del short de la mañana) va en la misma página
+          try:
+              lg = json.loads(pathlib.Path("docs/largo_hoy.json").read_text(encoding="utf-8"))
+              if lg.get("fecha") == p[0] and p[4] == "A":
+                  datos["largo"] = {k: lg.get(k) for k in ("titulo", "descripcion", "etiquetas", "minutos")}
+                  datos["largo"]["video"] = "https://github.com/Cheloelmele17/historias-rd/releases/download/largo/largo.mp4"
+          except Exception as e:
+              print("sin video largo hoy:", e)
+          pathlib.Path("docs/ultimo.json").write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
           PY
           git add registro.txt docs/ultimo.json
           git commit -m "Dato del $(date -u +%Y-%m-%d)" || echo "sin cambios"
@@ -121,11 +130,19 @@ jobs:
       - name: Página del celular (video listo para compartir a YouTube y TikTok)
         if: steps.toca.outputs.si == 'true'
         continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           # Rama "celular" sin historial: se reemplaza completa en cada video (no engorda el repositorio).
           rm -rf /tmp/pag && mkdir /tmp/pag && cp -r docs/. /tmp/pag/
           cp celular/index.html /tmp/pag/ultimo.html && cp celular/index.html /tmp/pag/subir.html
           cp salida/video.mp4 salida/portada.jpg /tmp/pag/
+          # video largo: si pesa menos de 95 MB va en la página (para compartirlo desde el celular); si no, se baja del release
+          if python3 -c "import json,sys; sys.exit(0 if 'largo' in json.load(open('docs/ultimo.json')) else 1)"; then
+            gh release download largo -p largo.mp4 -p miniatura.jpg -D /tmp/largo --clobber && \
+            cp /tmp/largo/miniatura.jpg /tmp/pag/miniatura_largo.jpg && \
+            if [ $(stat -c %s /tmp/largo/largo.mp4) -lt 95000000 ]; then cp /tmp/largo/largo.mp4 /tmp/pag/largo.mp4; fi || true
+          fi
           cd /tmp/pag && git init -q -b celular && git add -A
           git -c user.name="robot-dato" -c user.email="robot-dato@users.noreply.github.com" commit -qm "Último video"
           git push -f -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" celular
@@ -283,6 +300,11 @@ jobs:
               fb = {"success": "\n\n✅ Ya se publicó solo en Facebook.", "failure": "\n\n⚠️ No se pudo publicar en Facebook."}.get(os.environ.get("FB", ""), "")
               fb += {"success": "\n📷 También se publicó la foto del día.", "failure": "\n⚠️ La foto del día no se pudo publicar."}.get(os.environ.get("FBFOTO", ""), "")
               fb += {"success": "\n📖 Y las historias (foto y video).", "failure": "\n⚠️ Alguna historia no se pudo publicar."}.get(os.environ.get("FBHIST", ""), "")
+              try:
+                  if "largo" in json.loads(pathlib.Path("docs/ultimo.json").read_text(encoding="utf-8")):
+                      fb += "\n🎬 Y el VIDEO LARGO para YouTube (mismo tema) está listo en la misma página."
+              except Exception:
+                  pass
               tt = os.environ.get("TT", "") == "success"
               if tt:
                   fb = "\n\n📲 Ya está en tu bandeja de TikTok como borrador: abre TikTok, toca la notificación, pega esta descripción y publica." + fb
