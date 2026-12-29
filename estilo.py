@@ -432,12 +432,16 @@ def revisar_con_clip(escenas, titulo):
     Se descarta si se parece más a dibujos animados, logos o texto, o (los clips) si no se parece a su frase ni al tema."""
     try:
         import torch, open_clip
-    except ImportError:
+    except Exception:
         print("  CLIP no está instalado; se sigue sin revisión de imágenes")
         return
     t0 = time.time()
-    modelo, _, prep = open_clip.create_model_and_transforms("ViT-B-32", pretrained="laion2b_s34b_b79k")
-    tok = open_clip.get_tokenizer("ViT-B-32")
+    try:
+        modelo, _, prep = open_clip.create_model_and_transforms("ViT-B-32", pretrained="laion2b_s34b_b79k")
+        tok = open_clip.get_tokenizer("ViT-B-32")
+    except Exception as ex:
+        print(f"  CLIP no cargó ({ex}); se sigue sin revisión de imágenes")
+        return
     modelo.eval()
     malos, vistas = 0, 0
     for e in escenas:
