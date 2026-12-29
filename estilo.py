@@ -198,7 +198,8 @@ candidate pictures (P = real photo from Wikimedia Commons with its file name and
 Pick the ONE candidate that best shows what THAT sentence is about. Real photos of the exact topic are best.
 If the sentence talks about the topic in general (not about a specific different thing), a photo of the main subject of the video is a good pick.
 A stock video is fine only if it literally shows the thing said (chocolate for chocolate, a factory for a factory). Never pick something unrelated
-(no swans when the sentence is about chocolate). If no candidate clearly fits, answer "none". Do not use the same candidate twice.
+(no swans when the sentence is about chocolate). Sharing a word is not enough: an amethyst gem is NOT a "piezoelectric crystal",
+a stock market chart is NOT "silver prices". Never pick videos with logos, apps, social media or brands. If no candidate clearly fits, answer "none". Do not use the same candidate twice.
 Reply ONLY JSON: {"elecciones": [{"i": 0, "id": "P3"}, {"i": 1, "id": "none"}]}"""
 
 
@@ -274,6 +275,9 @@ def _commons_con_desc(hv, busqueda, limite=8):
     return out
 
 
+MARCAS = re.compile(r"facebook|instagram|youtube|tiktok|twitter|whatsapp|logo|brand|social media|\bsocial\b|\bapp\b|apple|google|amazon|netflix", re.I)
+
+
 def _clips_candidatos(hv, busqueda):
     import os, urllib.parse
     clave, clave_px = os.environ.get("PEXELS_API_KEY", "").strip(), os.environ.get("PIXABAY_API_KEY", "").strip()
@@ -285,7 +289,7 @@ def _clips_candidatos(hv, busqueda):
             for v in vids:
                 arch = hv._elegir_archivo(v)
                 slug = re.sub(r"[-/]+", " ", re.sub(r"^.*/video/|\d+/?$", "", v.get("url", ""))).strip()
-                if arch and 3 <= (v.get("duration") or 0) <= 90:
+                if arch and 3 <= (v.get("duration") or 0) <= 90 and not MARCAS.search(slug):
                     out.append({"link": arch["link"], "desc": slug or busqueda, "credito":
                                 f"Video by {(v.get('user') or {}).get('name', 'Pexels')} on Pexels ({v.get('url', '')})", "fuente": "Pexels"})
         except Exception as e:
@@ -297,7 +301,7 @@ def _clips_candidatos(hv, busqueda):
             for h in r.get("hits", []):
                 vs = [x for x in (h.get("videos") or {}).values() if isinstance(x, dict) and x.get("url")
                       and min(x.get("width") or 0, x.get("height") or 0) >= 720]
-                if vs:
+                if vs and not MARCAS.search(h.get("tags", "")):
                     v = min(vs, key=lambda x: (x.get("width") or 0) * (x.get("height") or 0))
                     out.append({"link": v["url"], "desc": h.get("tags", busqueda), "credito":
                                 f"Video by {h.get('user', 'Pixabay')} on Pixabay ({h.get('pageURL', '')})", "fuente": "Pixabay"})
@@ -811,9 +815,14 @@ def dibujar_escena(L, img, e, t, tg, anios, tarjeta, siguiente):
     tipo = e["tipo"]
     dur = e["fin"] - e["ini"]
     if tipo == "gancho":
-        partes = [(w, w in L.resaltar) for w in L.titular.split()]
-        b = L.bloque(tuple(partes), L.px(118), int(W * 0.80), borde=L.px(10), interlineado=1.02)
-        L.pegar(img, b, W / 2, H * (0.60 if vertical else 0.55), resorte(t, 1.12))
+        partes = tuple((w, w in L.resaltar) for w in L.titular.split())
+        tam = 118
+        while True:  # máximo 4 líneas, para no tapar los subtítulos
+            b = L.bloque(partes, L.px(tam), int(W * 0.78), borde=L.px(10), interlineado=1.02)
+            if b.height <= H * 0.30 or tam <= 70:
+                break
+            tam -= 8
+        L.pegar(img, b, W / 2, H * (0.36 if vertical else 0.30) + b.height / 2 + L.px(60), resorte(t, 1.12))
         entra = ease_out((t - 0.45) / 0.4)
         if entra > 0:  # la mascota se asoma por la esquina (en el primer cuadro todavía no está)
             m = L.mascota.cuadro(tg, 0.9)
