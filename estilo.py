@@ -37,8 +37,11 @@ def resorte(t, desde=0.55):
 
 
 # =============================== 1. palabras y escenas ===============================
-NUM_RE = re.compile(r"(\$)?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(\s*(?:%|percent\b|million\b|billion\b|trillion\b|thousand\b))?", re.I)
-UNIDAD = {"%": "PERCENT", "percent": "PERCENT", "million": "MILLION", "billion": "BILLION", "trillion": "TRILLION", "thousand": "THOUSAND"}
+UNIDADES_TXT = ("million|billion|trillion|thousand|percent|grams|kilograms|milligrams|millimeters|centimeters|meters|kilometers|miles|"
+                "pounds|ounces|tons|feet|inches|gallons|liters|hours|minutes|days|years|people|employees|workers|copies|units|cents|dollars|"
+                "degrees|stores|cars|planes|tickets|bars|coins|pieces|times")
+NUM_RE = re.compile(r"(\$)?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(\s*(?:%|(?:" + UNIDADES_TXT + r")\b))?", re.I)
+UNIDAD = {"%": "PERCENT"}
 
 
 def alinear(palabras_tts, texto):
@@ -88,7 +91,7 @@ def numeros_de(texto):
             valor = float(n.replace(",", ""))
         except ValueError:
             continue
-        out.append({"texto": n, "valor": valor, "dolar": bool(dolar), "unidad": UNIDAD.get(uni, ""),
+        out.append({"texto": n, "valor": valor, "dolar": bool(dolar), "unidad": UNIDAD.get(uni, uni.upper()),
                     "anio": es_anio(n, uni, dolar)})
     return out
 
@@ -219,6 +222,16 @@ def _clave_por_defecto(texto):
     return max(pal, key=len) if pal else ""
 
 
+def _frase_por_defecto(texto, clave):
+    pal = [w.strip(".,!?;:\"'“”") for w in texto.split()]
+    pal = [w for w in pal if w]
+    if not pal:
+        return ""
+    k = next((j for j, w in enumerate(pal) if norm(w) == norm(clave)), len(pal) // 2)
+    ini = max(0, min(k - 1, len(pal) - 3))
+    return " ".join(pal[ini:ini + 3])
+
+
 def plan_ia(hv, escenas, titulo, categorias):
     lista = [{"i": e["i"], "texto": e["texto"]} for e in escenas if not e["cierre"]]
     r, quien = hv.preguntar(SISTEMA_PLAN.format(cats=", ".join(sorted(set(categorias)))),
@@ -231,7 +244,11 @@ def plan_ia(hv, escenas, titulo, categorias):
         e["clip_q"] = str(x.get("clip") or "")[:40]
         e["clave"] = _en_texto(x.get("clave"), e["texto"], 1) or _clave_por_defecto(e["texto"])
         e["frase"] = _en_texto(x.get("frase"), e["texto"], 4)
+        if len(e["frase"].split()) < 2:
+            e["frase"] = _frase_por_defecto(e["texto"], e["clave"])
         e["etiqueta"] = _en_texto(x.get("etiqueta"), e["texto"], 3)
+        if re.search(r"\d", e["etiqueta"]):  # la etiqueta dice QUÉ es el número, no el número otra vez
+            e["etiqueta"] = ""
     cat = str(r.get("categoria") or "").strip().upper()
     return cat if cat in categorias else None
 
@@ -304,11 +321,14 @@ def elegir(hv, escenas, articulo_titulo, tmp):
         if e["tipo"] not in ("medio", "gancho"):
             continue
         fotos = []
-        if e["foto_q"]:
+        for q in ([e["foto_q"], " ".join(e["foto_q"].split()[:3])] if e["foto_q"] else []):
+            if len(fotos) >= 3:
+                break
             try:
-                fotos = _commons_con_desc(hv, e["foto_q"])
+                vistos0 = {f["titulo"] for f in fotos}
+                fotos += [f for f in _commons_con_desc(hv, q) if f["titulo"] not in vistos0]
             except Exception as ex:
-                print(f"  Commons falló con '{e['foto_q']}': {ex}")
+                print(f"  Commons falló con '{q}': {ex}")
         vistos = {f["titulo"] for f in fotos}
         fotos += [f for f in del_articulo if f["titulo"] not in vistos]
         clips = _clips_candidatos(hv, e["clip_q"]) if e["clip_q"] and e["tipo"] == "medio" else []
@@ -327,7 +347,7 @@ def elegir(hv, escenas, articulo_titulo, tmp):
                 elecciones[int(x.get("i"))] = str(x.get("id") or "none")
             except (TypeError, ValueError):
                 pass
-    usados, creditos = set(), []
+    usados, creditos, ultimo_uso, veces = set(), [], {}, {}
     for e in escenas:
         if e["i"] not in cands:
             continue
@@ -342,8 +362,14 @@ def elegir(hv, escenas, articulo_titulo, tmp):
         tipo, x = opcion
         print(f"  escena {e['i']} [{e['texto'][:60]}] -> {cid}: {(_desc_commons(x) if tipo == 'foto' else 'video ' + x['desc'])[:80]}")
         clave_uso = x.get("titulo") or x.get("link")
-        if clave_uso in usados:
+        if clave_uso in usados and (tipo == "clip" or veces.get(clave_uso, 0) >= 2 or e["i"] - ultimo_uso.get(clave_uso, -9) < 4):
             e["tipo"] = "texto" if e["tipo"] == "medio" else e["tipo"]
+            continue
+        if clave_uso in usados:  # la misma foto otra vez, lejos de la anterior: se reutiliza el archivo
+            previa = next(o for o in escenas if o.get("_uso") == clave_uso)
+            e["foto"], e["fuente"], e["_uso"] = previa["foto"], previa["fuente"], clave_uso
+            veces[clave_uso] += 1
+            ultimo_uso[clave_uso] = e["i"]
             continue
         try:
             if tipo == "foto":
@@ -359,13 +385,19 @@ def elegir(hv, escenas, articulo_titulo, tmp):
                 e["clip"], e["fuente"] = ruta, x["fuente"]
                 creditos.append(x["credito"])
             usados.add(clave_uso)
+            e["_uso"] = clave_uso
+            veces[clave_uso] = 1
+            ultimo_uso[clave_uso] = e["i"]
         except Exception as ex:
             print(f"  no se pudo bajar lo elegido para la escena {e['i']}: {ex}")
             if e["tipo"] == "medio":
                 e["tipo"] = "texto"
     # fotos vs. clips: las fotos alternan entre pantalla completa y tarjeta con marco
-    k = 0
+    k = kt = 0
     for e in escenas:
+        if e["tipo"] == "texto":
+            e["tipo"] = "texto" if kt % 2 == 0 else "aviso"
+            kt += 1
         if e["tipo"] == "medio":
             if e.get("clip"):
                 e["tipo"] = "clip"
@@ -704,7 +736,7 @@ def renderizar(esc, lienzo, mp3, dur_voz, cierre_seg, salida, tmp, siguiente="",
             img = fuente_medio.cuadro(t) if fuente_medio else L.fondo(tg)
             dibujar_escena(L, img, e, t, tg, anios, tarjeta, siguiente)
             # subtítulos arriba (no en la pregunta final ni en el cierre: ahí el texto ya está en pantalla)
-            if e["tipo"] not in ("pregunta", "cierre"):
+            if e["tipo"] not in ("pregunta", "cierre", "aviso"):
                 dibujar_subtitulo(L, img, e, tg)
             img.paste(L.fija, (0, 0), L.fija)
             # barrita de avance abajo
@@ -837,6 +869,8 @@ def dibujar_escena(L, img, e, t, tg, anios, tarjeta, siguiente):
         if visibles:
             b = L.bloque(tuple(visibles), tam, int(W * 0.88), borde=L.px(11), interlineado=1.0)
             L.pegar(img, b, W / 2, cy, resorte(t - 0.12 * (len(visibles) - 1), 0.85))
+    elif tipo == "aviso":
+        dibujar_aviso(L, img, e, t, tg)
     elif tipo == "pregunta":
         q = L.bloque((("?", True),), L.px(330), W, borde=L.px(14))
         L.pegar(img, q.rotate(8 * math.sin(tg * 2.4), resample=Image.BILINEAR, expand=True), W / 2, H * (0.27 if vertical else 0.28),
@@ -858,6 +892,30 @@ def dibujar_escena(L, img, e, t, tg, anios, tarjeta, siguiente):
         if L.usuario:
             us = L.bloque(((L.usuario, True),), L.px(44), W, borde=L.px(5))
             L.pegar(img, us, W / 2, cy + m.height * 0.62 + boton.height + L.px(130))
+
+
+def dibujar_aviso(L, img, e, t, tg):
+    """Tarjeta de dato tipo notificación: la mascota, "DID YOU KNOW?" y la frase completa."""
+    W, H = L.W, L.H
+    llave = ("aviso", e["i"])
+    if llave not in L._cache:
+        ancho = int(W * (0.88 if H > W else 0.62))
+        clave = norm(e.get("clave", ""))
+        partes = tuple((w.upper(), norm(w) == clave or bool(re.search(r"\d", w))) for w in e["texto"].split())
+        cuerpo = L.bloque(partes, L.px(74 if len(e["texto"]) < 55 else 62), ancho - L.px(70), borde=L.px(5))
+        mini = L.mascota.abierta.resize((int(L.mascota.abierta.width * 0.34), int(L.mascota.abierta.height * 0.34)), Image.LANCZOS)
+        alto = cuerpo.height + mini.height + L.px(70)
+        card = Image.new("RGBA", (ancho, alto), (0, 0, 0, 0))
+        d = ImageDraw.Draw(card)
+        d.rounded_rectangle([0, 0, ancho - 1, alto - 1], radius=L.px(36), fill=(34, 29, 70, 240), outline=MENTA, width=L.px(6))
+        card.paste(mini, (L.px(34), L.px(26)), mini)
+        f = L.fuente(L.px(38))
+        d.text((L.px(34) + mini.width + L.px(20), L.px(26) + mini.height / 2 - L.px(24)), "DID YOU KNOW?", font=f, fill=MENTA)
+        card.paste(cuerpo, ((ancho - cuerpo.width) // 2, mini.height + L.px(40)), cuerpo)
+        L._cache[llave] = card
+    card = L._cache[llave]
+    y = H * 0.48 - (1 - ease_out(t / 0.35)) * H * 0.25 + math.sin(tg * 2) * L.px(8)
+    L.pegar(img, card, W / 2, y, resorte(t, 0.85), ease_out(t / 0.2))
 
 
 def credito(L, img, texto):
@@ -891,10 +949,7 @@ def dibujar_linea_tiempo(L, img, e, t, anios):
     W, H = L.W, L.H
     vertical = H > W
     actual = e["anio"]
-    lista = []
-    for a in anios:
-        if a not in lista:
-            lista.append(a)
+    lista = sorted(set(anios), key=int)
     k = lista.index(actual)
     ventana = lista[max(0, k - 2): k + 2] if len(lista) > 4 else lista
     y = H * (0.66 if vertical else 0.70)
