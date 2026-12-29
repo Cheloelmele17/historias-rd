@@ -291,7 +291,8 @@ def _commons_con_desc(hv, busqueda, limite=8):
     return out
 
 
-MARCAS = re.compile(r"facebook|instagram|youtube|tiktok|twitter|whatsapp|logo|brand|social media|\bsocial\b|\bapp\b|apple|google|amazon|netflix", re.I)
+MARCAS = re.compile(r"facebook|instagram|youtube|tiktok|twitter|whatsapp|logo|brand|social media|\bsocial\b|\bapp\b|apple|google|amazon|netflix|"
+                    r"calendar|clock|countdown|newspaper|headline", re.I)  # calendarios y relojes muestran otra fecha u hora
 
 
 def _clips_candidatos(hv, busqueda):
@@ -415,13 +416,16 @@ def elegir(hv, escenas, articulo_titulo, tmp):
     revisar_con_vista(hv, escenas, articulo_titulo)
     # video de fondo (borroso y oscuro) para que las escenas gráficas también tengan movimiento
     fondo_q = escenas[0].get("fondo_q") or articulo_titulo
-    for c in _clips_candidatos(hv, fondo_q):
+    for c in _clips_candidatos(hv, fondo_q)[:3]:
         if c["link"] in usados:
             continue
         try:
             ruta = tmp / "fondo.mp4"
             ruta.write_bytes(hv.bajar(c["link"], timeout=120))
             hv.duracion(ruta)
+            if not es_del_tema(ruta, articulo_titulo, fondo_q):
+                print(f"  video de fondo descartado (no es del tema): {c['desc'][:60]}")
+                continue
             escenas[0]["video_fondo"] = ruta
             creditos.append(c["credito"])
             print(f"  video de fondo: {c['desc'][:60]}")
@@ -499,6 +503,32 @@ def revisar_con_clip(escenas, titulo):
             e.pop("clip", None)
             e["tipo"] = "texto"
     print(f"Revisión CLIP: {vistas} imágenes vistas, {malos} descartadas ({time.time() - t0:.0f} s)")
+
+
+_CLIP = {}
+
+
+def es_del_tema(ruta_video, titulo, q):
+    """CLIP: ¿el video se parece más al tema que a cosas genéricas (calle, metro, paisaje, gente)?"""
+    try:
+        import torch, open_clip
+        if "m" not in _CLIP:
+            m, _, prep = open_clip.create_model_and_transforms("ViT-B-32", pretrained="laion2b_s34b_b79k")
+            _CLIP.update(m=m.eval(), prep=prep, tok=open_clip.get_tokenizer("ViT-B-32"))
+        jpg = ruta_video.with_suffix(".jpg")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "1.5", "-i", str(ruta_video), "-frames:v", "1", str(jpg)], check=True)
+        etiquetas = [f"a photo of {titulo}", f"a photo of {q}", "a city street or subway", "a landscape or nature",
+                     "people walking", "abstract background", "an office or business people"]
+        with torch.no_grad():
+            im = _CLIP["m"].encode_image(_CLIP["prep"](Image.open(jpg).convert("RGB")).unsqueeze(0))
+            tx = _CLIP["m"].encode_text(_CLIP["tok"](etiquetas))
+            im /= im.norm(dim=-1, keepdim=True)
+            tx /= tx.norm(dim=-1, keepdim=True)
+            p = (100 * im @ tx.T).softmax(dim=-1)[0].tolist()
+        return p[0] + p[1] > 0.5
+    except Exception as ex:
+        print(f"  no se pudo revisar el fondo con CLIP ({ex}); se usa el fondo de marca")
+        return False
 
 
 def _miniatura_ruta(e):
@@ -1143,6 +1173,10 @@ def dibujar_escena(L, img, e, t, tg, anios, tarjeta, siguiente):
         clave = norm(e.get("clave", ""))
         cy = H * (0.54 if vertical else 0.55)
         tam = L.px(150 if sum(len(w) for w in palabras) <= 14 else 120)
+        f0 = L.fuente(tam)
+        largo = max(ImageDraw.Draw(Image.new("RGB", (8, 8))).textlength(w.upper(), font=f0) for w in palabras)
+        if largo > W * 0.84:  # una palabra muy larga: se achica para que no se salga
+            tam = int(tam * W * 0.84 / largo)
         visibles = [(w.upper(), norm(w) == clave) for k, w in enumerate(palabras) if t >= k * 0.12]
         if visibles:
             b = L.bloque(tuple(visibles), tam, int(W * 0.88), borde=L.px(11), interlineado=1.0)
