@@ -236,7 +236,7 @@ def main():
     etiquetas = [str(t).strip().lstrip("#") for t in (g.get("etiquetas") or []) if str(t).strip()][:15]
     desc = (f"{g['descripcion']}\n\nChapters:\n" + "\n".join(marcas) + "\n\n"
             "A new surprising origin story every day. Subscribe so you don't miss the next one.\n\n"
-            "Images: Wikimedia Commons · Videos: Pixabay/Pexels\n\n" + " ".join("#" + t.replace(" ", "") for t in etiquetas[:3]))
+            " ".join("#" + t.replace(" ", "") for t in etiquetas[:3]))
     (SAL / "titulo.txt").write_text(g["titulo"].strip()[:100] + "\n", encoding="utf-8")
     (SAL / "descripcion.txt").write_text(desc + "\n", encoding="utf-8")
     (SAL / "etiquetas.txt").write_text(", ".join(etiquetas) + "\n", encoding="utf-8")

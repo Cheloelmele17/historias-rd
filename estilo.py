@@ -415,13 +415,15 @@ def elegir(hv, escenas, articulo_titulo, tmp):
                 img = ImageOps.exif_transpose(Image.open(__import__("io").BytesIO(hv.bajar(x["url"], timeout=60)))).convert("RGB")
                 ruta = tmp / f"e{e['i']}.jpg"
                 img.save(ruta, quality=93)
-                e["foto"], e["fuente"] = ruta, "Wikimedia Commons"
+                # crédito de la foto en pequeño dentro del video (autor y licencia), así la descripción queda limpia
+                autor = re.sub(r"\s+", " ", str(x.get("autor") or "")).strip()[:40]
+                e["foto"], e["fuente"] = ruta, ("Photo: " + (autor + " · " if autor else "") + str(x.get("licencia") or "Wikimedia Commons"))[:70]
                 creditos.append(f"{x['titulo']} — {x['autor'] or 'Commons author'} ({x['licencia']})")
             else:
                 ruta = tmp / f"e{e['i']}.mp4"
                 ruta.write_bytes(hv.bajar(x["link"], timeout=120))
                 hv.duracion(ruta)
-                e["clip"], e["fuente"] = ruta, x["fuente"]
+                e["clip"], e["fuente"] = ruta, "Video: " + x["fuente"]
                 creditos.append(x["credito"])
             usados.add(clave_uso)
             e["_uso"] = clave_uso

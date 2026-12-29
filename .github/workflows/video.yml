@@ -307,10 +307,12 @@ jobs:
                   pass
               tt = os.environ.get("TT", "") == "success"
               if tt:
-                  fb = "\n\n📲 Ya está en tu bandeja de TikTok como borrador: abre TikTok, toca la notificación, pega esta descripción y publica." + fb
+                  fb = "\n\n📲 Ya está en tu bandeja de TikTok como borrador: toca \"📋 Copiar descripción\" aquí abajo, abre TikTok, toca la notificación, pega y publica." + fb
               msg = {"title": "Borrador listo en TikTok 📲" if tt else "Video listo para TikTok", "message": desc.read_text(encoding="utf-8")[:3300] + fb,
                      "click": "https://cheloelmele17.github.io/historias-rd/subir.html", "attach": base + "/download/ultimo/portada.jpg",
-                     "actions": [{"action": "view", "label": "📤 Subir a YouTube/TikTok", "url": "https://cheloelmele17.github.io/historias-rd/subir.html"},
+                     # botón que copia la descripción completa: en TikTok solo la pegas y publicas
+                     "actions": [{"action": "copy", "label": "📋 Copiar descripción", "value": desc.read_text(encoding="utf-8").strip()[:2000]},
+                                 {"action": "view", "label": "📤 Subir a YouTube/TikTok", "url": "https://cheloelmele17.github.io/historias-rd/subir.html"},
                                  {"action": "view", "label": "Descargar video", "url": base + "/download/ultimo/video.mp4"}],
                      "filename": "portada.jpg", "tags": ["movie_camera"]}
           else:

@@ -950,8 +950,7 @@ def main():
         if t not in tags:
             tags += " " + t
     (SAL / "descripcion.txt").write_text(
-        f"{g['titulo']}\n\n{g.get('descripcion', '')}\n\nImages: Wikimedia Commons"
-        + (" · Videos: Pexels/Pixabay" if clips else "") + f"\n\n{tags.strip()}\n", encoding="utf-8")
+        f"{g['titulo']}\n\n{g.get('descripcion', '')}\n\n{tags.strip()}\n", encoding="utf-8")  # sin créditos: van en el video
     dato = elegir_dato_corto(g)
     hacer_tarjeta(fotos[1] if len(fotos) > 1 else fotos[0], dato, numero, categoria)
     preg = next((f for f in reversed(_frases(g["narracion"])) if f.endswith("?")), "")
