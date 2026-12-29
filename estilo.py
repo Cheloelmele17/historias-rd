@@ -39,7 +39,7 @@ def resorte(t, desde=0.55):
 # =============================== 1. palabras y escenas ===============================
 UNIDADES_TXT = ("million|billion|trillion|thousand|percent|grams|kilograms|milligrams|millimeters|centimeters|meters|kilometers|miles|"
                 "pounds|ounces|tons|feet|inches|gallons|liters|hours|minutes|days|years|people|employees|workers|copies|units|cents|dollars|"
-                "degrees|stores|cars|planes|tickets|bars|coins|pieces|times")
+                "degrees|stores|cars|planes|tickets|bars|coins|pieces|times|metres|centimetres|millimetres|micrometres|micrometers|kilometres|yards")
 NUM_RE = re.compile(r"(\$)?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(\s*(?:%|(?:" + UNIDADES_TXT + r")\b))?", re.I)
 UNIDAD = {"%": "PERCENT"}
 
@@ -79,6 +79,7 @@ def alinear(palabras_tts, texto):
 
 
 def es_anio(tok_num, unidad, dolar):
+    tok_num = tok_num.rstrip("s")
     return not dolar and not unidad and re.fullmatch(r"1[0-9]{3}|20[0-9]{2}", tok_num) is not None
 
 
@@ -91,8 +92,10 @@ def numeros_de(texto):
             valor = float(n.replace(",", ""))
         except ValueError:
             continue
-        out.append({"texto": n, "valor": valor, "dolar": bool(dolar), "unidad": UNIDAD.get(uni, uni.upper()),
-                    "anio": es_anio(n, uni, dolar)})
+        anio = es_anio(n, uni, dolar)
+        if anio and texto[m.end():m.end() + 1] == "s":  # "the 1960s"
+            n = n + "s"
+        out.append({"texto": n, "valor": valor, "dolar": bool(dolar), "unidad": UNIDAD.get(uni, uni.upper()), "anio": anio})
     return out
 
 
@@ -396,6 +399,7 @@ def elegir(hv, escenas, articulo_titulo, tmp):
             print(f"  no se pudo bajar lo elegido para la escena {e['i']}: {ex}")
             if e["tipo"] == "medio":
                 e["tipo"] = "texto"
+    revisar_con_vista(hv, escenas, articulo_titulo)
     # fotos vs. clips: las fotos alternan entre pantalla completa y tarjeta con marco
     k = kt = 0
     for e in escenas:
@@ -411,6 +415,76 @@ def elegir(hv, escenas, articulo_titulo, tmp):
         if e["tipo"] == "gancho" and not e.get("foto"):
             raise RuntimeError("el gancho se quedó sin foto")
     return creditos
+
+
+def _miniatura_b64(e):
+    import base64, io
+    if e.get("clip"):
+        ruta = e["clip"].with_suffix(".jpg")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "1.5", "-i", str(e["clip"]), "-frames:v", "1", str(ruta)], check=True)
+    else:
+        ruta = e["foto"]
+    img = Image.open(ruta).convert("RGB")
+    img.thumbnail((512, 512))
+    b = io.BytesIO()
+    img.save(b, "JPEG", quality=80)
+    return "data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode()
+
+
+def revisar_con_vista(hv, escenas, titulo):
+    """Una IA que VE la imagen confirma que pega con la frase y que no tiene personajes, logos ni marcas.
+    Si no hay modelo con vista disponible, se sigue sin esta revisión."""
+    import os
+    clave = os.environ.get("GROQ_API_KEY", "").strip()
+    if not clave:
+        return
+    try:
+        ids = [m["id"] for m in hv.bajar_json("https://api.groq.com/openai/v1/models", headers={"Authorization": f"Bearer {clave}"})["data"]]
+    except Exception as ex:
+        print(f"  revisión con vista: no se pudo ver la lista de modelos ({ex})")
+        return
+    modelos = [m for m in ids if "llama-4-scout" in m] + [m for m in ids if "llama-4-maverick" in m] + \
+              [m for m in ids if "vision" in m and "guard" not in m]
+    if not modelos:
+        print("  revisión con vista: no hay modelo con vista en Groq; se sigue sin ella")
+        return
+    con_imagen = [e for e in escenas if e.get("foto") or e.get("clip")]
+    malos = 0
+    for k in range(0, len(con_imagen), 4):
+        grupo = con_imagen[k:k + 4]
+        contenido = [{"type": "text", "text":
+                      f"Video topic: {titulo}. Below are {len(grupo)} images, each one for a sentence of the narration. For EACH image answer true only if: "
+                      "(1) it really shows what its sentence talks about, or clearly shows the main topic of the video; and (2) it has NO cartoon or "
+                      "movie characters, NO logos or brand names as the main element, NO app or social media icons, nothing gory. "
+                      'Reply ONLY JSON: {"ok": [true, false, ...], "por_que": ["short reason", ...]}\n' +
+                      "\n".join(f"Image {j + 1}: sentence: \"{e['texto']}\"" for j, e in enumerate(grupo))}]
+        for e in grupo:
+            contenido.append({"type": "image_url", "image_url": {"url": _miniatura_b64(e)}})
+        r = None
+        for m in modelos[:2]:
+            try:
+                resp = hv.bajar_json("https://api.groq.com/openai/v1/chat/completions",
+                                     headers={"Authorization": f"Bearer {clave}", "Content-Type": "application/json"},
+                                     data=json.dumps({"model": m, "temperature": 0.1, "response_format": {"type": "json_object"},
+                                                      "messages": [{"role": "user", "content": contenido}]}).encode(), timeout=120)
+                r = json.loads(re.search(r"\{.*\}", resp["choices"][0]["message"]["content"], re.S).group(0))
+                break
+            except Exception as ex:
+                print(f"  revisión con vista ({m}) falló: {str(ex)[:200]}")
+                time.sleep(20 if "429" in str(ex) else 2)
+        if not r:
+            continue
+        oks, razones = r.get("ok") or [], r.get("por_que") or []
+        for j, e in enumerate(grupo):
+            if j < len(oks) and oks[j] is False:
+                malos += 1
+                print(f"  vista descartó la escena {e['i']} [{e['texto'][:50]}]: {razones[j] if j < len(razones) else ''}")
+                if e["tipo"] == "gancho":
+                    continue  # el gancho se queda con su foto (es la principal del artículo)
+                e.pop("foto", None)
+                e.pop("clip", None)
+                e["tipo"] = "texto"
+    print(f"Revisión con vista: {len(con_imagen)} imágenes vistas, {malos} descartadas")
 
 
 # =============================== 3. dibujo ===============================
@@ -958,7 +1032,7 @@ def dibujar_linea_tiempo(L, img, e, t, anios):
     W, H = L.W, L.H
     vertical = H > W
     actual = e["anio"]
-    lista = sorted(set(anios), key=int)
+    lista = sorted(set(anios), key=lambda a: int(a.rstrip("s")))
     k = lista.index(actual)
     ventana = lista[max(0, k - 2): k + 2] if len(lista) > 4 else lista
     y = H * (0.66 if vertical else 0.70)
