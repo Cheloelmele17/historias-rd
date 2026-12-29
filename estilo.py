@@ -189,7 +189,8 @@ def planear(tokens, dur_voz):
 SISTEMA_PLAN = """You plan the visuals of a vertical short video, scene by scene. Each scene is one sentence (or part of one) of the narration.
 For EVERY scene give:
 - "foto": a Wikimedia Commons search (2 to 6 English words) for a REAL photo of exactly what THIS sentence talks about (names of the company, person, place, object and era are welcome).
-- "clip": a stock-video search (1 to 3 generic English words, things a camera can film today, no brand or people names) that shows what THIS sentence says. If nothing filmable fits, use "".
+- "clip": a stock-video search (2 to 4 generic English words, things a camera can film today, no brand or people names) that shows what THIS sentence says
+  AND includes the main object of the video when it fits (for a video about face masks: "person wearing face mask", not just "droplets"). If nothing filmable fits, use "".
 - "clave": ONE word copied exactly from the scene text, the most important one (a number if there is one).
 - "frase": 1 to 4 CONSECUTIVE words copied exactly from the scene text, the punchline to show huge on screen.
 - "etiqueta": 1 to 3 words copied exactly from the scene text that say WHAT a number or year in it refers to ("" if none).
@@ -419,16 +420,63 @@ def elegir(hv, escenas, articulo_titulo, tmp):
 
 def _miniatura_b64(e):
     import base64, io
-    if e.get("clip"):
-        ruta = e["clip"].with_suffix(".jpg")
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "1.5", "-i", str(e["clip"]), "-frames:v", "1", str(ruta)], check=True)
-    else:
-        ruta = e["foto"]
-    img = Image.open(ruta).convert("RGB")
+    img = Image.open(_miniatura_ruta(e)).convert("RGB")
     img.thumbnail((512, 512))
     b = io.BytesIO()
     img.save(b, "JPEG", quality=80)
     return "data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode()
+
+
+def revisar_con_clip(escenas, titulo):
+    """CLIP (modelo libre, corre en la misma máquina, sin clave): compara cada imagen con lo que dice su frase.
+    Se descarta si se parece más a dibujos animados, logos o texto, o (los clips) si no se parece a su frase ni al tema."""
+    try:
+        import torch, open_clip
+    except ImportError:
+        print("  CLIP no está instalado; se sigue sin revisión de imágenes")
+        return
+    t0 = time.time()
+    modelo, _, prep = open_clip.create_model_and_transforms("ViT-B-32", pretrained="laion2b_s34b_b79k")
+    tok = open_clip.get_tokenizer("ViT-B-32")
+    modelo.eval()
+    malos, vistas = 0, 0
+    for e in escenas:
+        if not (e.get("foto") or e.get("clip")):
+            continue
+        q = (e.get("clip_q") if e.get("clip") else e.get("foto_q")) or titulo
+        etiquetas = [f"a photo of {q}", f"a photo about {titulo}", e["texto"][:150],
+                     "cartoon characters, animated movie characters", "a company logo or brand advertisement",
+                     "a page of text, a document or a screenshot"]
+        try:
+            ruta = _miniatura_ruta(e)
+            with torch.no_grad():
+                im = modelo.encode_image(prep(Image.open(ruta).convert("RGB")).unsqueeze(0))
+                tx = modelo.encode_text(tok(etiquetas))
+                im /= im.norm(dim=-1, keepdim=True)
+                tx /= tx.norm(dim=-1, keepdim=True)
+                p = (100 * im @ tx.T).softmax(dim=-1)[0].tolist()
+        except Exception as ex:
+            print(f"  CLIP falló con la escena {e['i']}: {ex}")
+            continue
+        vistas += 1
+        bien = p[0] + p[1] + p[2]
+        malo = max(p[3:]) > max(p[:3]) or (e.get("clip") and bien < 0.55)
+        print(f"  CLIP escena {e['i']}: pega {bien:.2f} · dibujos {p[3]:.2f} · logo {p[4]:.2f} · texto {p[5]:.2f}" + ("  -> DESCARTADA" if malo else ""))
+        if malo and e["tipo"] != "gancho":
+            malos += 1
+            e.pop("foto", None)
+            e.pop("clip", None)
+            e["tipo"] = "texto"
+    print(f"Revisión CLIP: {vistas} imágenes vistas, {malos} descartadas ({time.time() - t0:.0f} s)")
+
+
+def _miniatura_ruta(e):
+    if e.get("clip"):
+        ruta = e["clip"].with_suffix(".jpg")
+        if not ruta.exists():
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "1.5", "-i", str(e["clip"]), "-frames:v", "1", str(ruta)], check=True)
+        return ruta
+    return e["foto"]
 
 
 def revisar_con_vista(hv, escenas, titulo):
@@ -442,11 +490,13 @@ def revisar_con_vista(hv, escenas, titulo):
         ids = [m["id"] for m in hv.bajar_json("https://api.groq.com/openai/v1/models", headers={"Authorization": f"Bearer {clave}"})["data"]]
     except Exception as ex:
         print(f"  revisión con vista: no se pudo ver la lista de modelos ({ex})")
+        revisar_con_clip(escenas, titulo)
         return
     modelos = [m for m in ids if "llama-4-scout" in m] + [m for m in ids if "llama-4-maverick" in m] + \
               [m for m in ids if "vision" in m and "guard" not in m]
     if not modelos:
-        print("  revisión con vista: no hay modelo con vista en Groq; se sigue sin ella")
+        print("  revisión con vista: no hay modelo con vista en Groq; se usa CLIP")
+        revisar_con_clip(escenas, titulo)
         return
     con_imagen = [e for e in escenas if e.get("foto") or e.get("clip")]
     malos = 0
