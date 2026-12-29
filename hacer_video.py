@@ -198,6 +198,9 @@ NARRATION: 170 to 195 words (a bit over one minute). Tell it like you would tell
 rhetorical questions and natural spoken expressions ("picture this", "here's the crazy part", "and it gets weirder"). Casual American English.
 No Latin scientific names, no long lists; choose the most impressive facts and explain why they matter.
 Copy every number, name and date EXACTLY as the article writes it, in digits (e.g. "Boeing 747", "1998", "28,000"). Never convert, estimate or invent comparisons.
+ALWAYS write numbers and money in DIGITS, never in words ("$15", "400 dollars", "8 inches", "3 times"; never "fifteen" or "four hundred").
+NO FILLER: every sentence must carry a concrete fact from the article or be the final question. Never write empty lines like
+"It is small but mighty", "It has a complicated history", "It is truly the ultimate tool", "The history is deeper than you think".
 No investment or financial advice, only facts and history.
 1) First sentence: a strong hook of 12 words max.
 2) 2 or 3 interesting facts from the article, with the why.
@@ -217,7 +220,8 @@ Go sentence by sentence. For every fact, number, name, date and comparison in th
 and put them in "evidencias" (short quotes). Any number that does not appear in the article with the same value, any comparison or
 claim without an exact supporting quote, or anything exaggerated, is a problem: then "ok" must be false.
 If there are problems, fix ONLY the sentences with problems and keep everything else the same: same friendly "you" tone, same opening hook,
-same final question for comments (it must ALWAYS be the last sentence, nothing after it), 170 to 195 words. Do not turn it into an encyclopedia text or a list. Fix titulo/portada/resaltar if needed.
+same final question for comments (it must ALWAYS be the last sentence, nothing after it), 170 to 195 words.
+Numbers must be in digits (change "four hundred dollars" to "400 dollars"). Replace empty filler sentences with real facts from the article. Do not turn it into an encyclopedia text or a list. Fix titulo/portada/resaltar if needed.
 Reply ONLY JSON: {"evidencias": ["..."], "ok": true or false, "problemas": ["..."], "titulo": "...", "portada": "...", "resaltar": "...", "narracion": "..."}"""
 
 

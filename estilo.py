@@ -204,11 +204,13 @@ For EVERY scene give:
 - "frase": 1 to 4 CONSECUTIVE words copied exactly from the scene text, the punchline to show huge on screen.
 - "etiqueta": 1 to 3 words copied exactly from the scene text that say WHAT a number or year in it refers to ("" if none).
 Also choose "categoria": the ONE label from this list that really fits the topic: {cats}.
-Reply ONLY JSON: {{"categoria": "...", "escenas": [{{"i": 0, "foto": "...", "clip": "...", "clave": "...", "frase": "...", "etiqueta": "..."}}]}}"""
+And "fondo": a stock-video search (2 to 4 generic words) for a calm background video of the main topic (e.g. "sewing machine closeup").
+Reply ONLY JSON: {{"categoria": "...", "fondo": "...", "escenas": [{{"i": 0, "foto": "...", "clip": "...", "clave": "...", "frase": "...", "etiqueta": "..."}}]}}"""
 
 SISTEMA_ELEGIR = """You pick the picture for each scene of a short fact video. For every scene I give the sentence being spoken and a list of
 candidate pictures (P = real photo from Wikimedia Commons with its file name and description, C = stock video with its description).
-Pick the ONE candidate that best shows what THAT sentence is about. Real photos of the exact topic are best.
+Pick the ONE candidate that best shows what THAT sentence is about. PREFER A VIDEO (C) whenever it really shows what the sentence says:
+motion keeps people watching. Use a real photo (P) when the sentence is about a specific person, place, date, document or object that a generic video cannot show.
 If the sentence talks about the topic in general (not about a specific different thing), a photo of the main subject of the video is a good pick.
 A stock video is fine only if it literally shows the thing said (chocolate for chocolate, a factory for a factory). Never pick something unrelated
 (no swans when the sentence is about chocolate). Sharing a word is not enough: an amethyst gem is NOT a "piezoelectric crystal",
@@ -264,6 +266,7 @@ def plan_ia(hv, escenas, titulo, categorias):
         if re.search(r"\d", e["etiqueta"]):  # la etiqueta dice QUÉ es el número, no el número otra vez
             e["etiqueta"] = ""
     cat = str(r.get("categoria") or "").strip().upper()
+    escenas[0]["fondo_q"] = str(r.get("fondo") or titulo)[:50]
     return cat if cat in categorias else None
 
 
@@ -298,7 +301,7 @@ def _clips_candidatos(hv, busqueda):
     if clave:
         try:
             vids = hv.bajar_json("https://api.pexels.com/videos/search?" + urllib.parse.urlencode(
-                {"query": busqueda, "per_page": 6, "size": "medium"}), headers={"Authorization": clave}, timeout=30).get("videos", [])
+                {"query": busqueda, "per_page": 8, "size": "medium"}), headers={"Authorization": clave}, timeout=30).get("videos", [])
             for v in vids:
                 arch = hv._elegir_archivo(v)
                 slug = re.sub(r"[-/]+", " ", re.sub(r"^.*/video/|\d+/?$", "", v.get("url", ""))).strip()
@@ -307,10 +310,10 @@ def _clips_candidatos(hv, busqueda):
                                 f"Video by {(v.get('user') or {}).get('name', 'Pexels')} on Pexels ({v.get('url', '')})", "fuente": "Pexels"})
         except Exception as e:
             print(f"  Pexels falló con '{busqueda}': {e}")
-    if clave_px and len(out) < 3:
+    if clave_px and len(out) < 4:
         try:
             r = hv.bajar_json("https://pixabay.com/api/videos/?" + urllib.parse.urlencode(
-                {"key": clave_px, "q": busqueda[:100], "per_page": 6, "safesearch": "true"}), timeout=30)
+                {"key": clave_px, "q": busqueda[:100], "per_page": 8, "safesearch": "true"}), timeout=30)
             for h in r.get("hits", []):
                 vs = [x for x in (h.get("videos") or {}).values() if isinstance(x, dict) and x.get("url")
                       and min(x.get("width") or 0, x.get("height") or 0) >= 720]
@@ -349,7 +352,7 @@ def elegir(hv, escenas, articulo_titulo, tmp):
         vistos = {f["titulo"] for f in fotos}
         fotos += [f for f in del_articulo if f["titulo"] not in vistos]
         clips = _clips_candidatos(hv, e["clip_q"]) if e["clip_q"] and e["tipo"] == "medio" else []
-        lista = [("P%d" % k, "foto", f) for k, f in enumerate(fotos[:6])] + [("C%d" % k, "clip", c) for k, c in enumerate(clips[:3])]
+        lista = [("C%d" % k, "clip", c) for k, c in enumerate(clips[:4])] + [("P%d" % k, "foto", f) for k, f in enumerate(fotos[:5])]
         cands[e["i"]] = {cid: (tipo, x) for cid, tipo, x in lista}
         pedido.append({"i": e["i"], "frase": e["texto"], "candidatos": {cid: (_desc_commons(x)[:90] if tipo == "foto" else "video: " + x["desc"][:60])
                                                                          for cid, tipo, x in lista}})
@@ -410,6 +413,21 @@ def elegir(hv, escenas, articulo_titulo, tmp):
             if e["tipo"] == "medio":
                 e["tipo"] = "texto"
     revisar_con_vista(hv, escenas, articulo_titulo)
+    # video de fondo (borroso y oscuro) para que las escenas gráficas también tengan movimiento
+    fondo_q = escenas[0].get("fondo_q") or articulo_titulo
+    for c in _clips_candidatos(hv, fondo_q):
+        if c["link"] in usados:
+            continue
+        try:
+            ruta = tmp / "fondo.mp4"
+            ruta.write_bytes(hv.bajar(c["link"], timeout=120))
+            hv.duracion(ruta)
+            escenas[0]["video_fondo"] = ruta
+            creditos.append(c["credito"])
+            print(f"  video de fondo: {c['desc'][:60]}")
+            break
+        except Exception as ex:
+            print(f"  video de fondo falló: {ex}")
     # fotos vs. clips: las fotos alternan entre pantalla completa y tarjeta con marco
     k = kt = 0
     for e in escenas:
@@ -560,7 +578,9 @@ class Lienzo:
         self.fuente = fuente
         self.numero, self.categoria, self.siguiente, self.usuario = numero, categoria, siguiente_texto, usuario
         self._cache = {}
+        self._cajas = {}
         self._fondo_marca()
+        self._efectos()
         self._capa_fija()
         self.mascota = Mascota(int(300 * self.u))
 
@@ -591,8 +611,32 @@ class Lienzo:
                 dp.ellipse([xx - r0, yy - r0, xx + r0, yy + r0], fill=MENTA + (38,))
         self.puntos, self.paso = puntos, paso
 
+    def _efectos(self):
+        """Grano de película y viñeta (bordes un poco más oscuros), como un acabado de After Effects."""
+        import numpy as np
+        W, H = self.W, self.H
+        yy, xx = np.mgrid[0:H // 4, 0:W // 4]
+        r = np.sqrt(((xx - W / 8) / (W / 8)) ** 2 + ((yy - H / 8) / (H / 8)) ** 2)
+        vin = (np.clip((r - 0.62) / 0.75, 0, 1) ** 1.6 * 150).astype(np.uint8)
+        alfa_v = Image.fromarray(vin, "L").resize((W, H), Image.BILINEAR)
+        self.vineta = Image.new("RGBA", (W, H), NOCHE + (0,))
+        self.vineta.putalpha(alfa_v)
+        rnd = np.random.default_rng(11)
+        self.grano = []
+        for _ in range(3):
+            ruido = (rnd.integers(0, 2, (H // 2, W // 2), dtype=np.uint8) * 9)
+            capa = Image.new("RGBA", (W, H), (255, 255, 255, 0))
+            capa.putalpha(Image.fromarray(ruido, "L").resize((W, H), Image.NEAREST))
+            self.grano.append(capa)
+
     def fondo(self, t):
         W, H = self.W, self.H
+        if getattr(self, "fondo_video", None) is not None:  # video del tema, borroso y teñido de noche
+            img = self.fondo_video.cuadro_listo()
+            off = int((t * 26 * self.u) % (self.paso * 2))
+            pc = self.puntos.crop((off, off, off + W, off + H))
+            img.paste(pc, (0, 0), pc)
+            return img
         BW, BH = self.manchas.size
         x = int((BW - W) / 2 + math.sin(t * 0.21) * (BW - W) / 2.2)
         y = int((BH - H) / 2 + math.cos(t * 0.17) * (BH - H) / 2.2)
@@ -631,9 +675,10 @@ class Lienzo:
                                              grad.resize((W, alto)))
 
     # ---- texto con borde y sombra, recortado a su tamaño (se guarda) ----
-    def bloque(self, partes, tam, ancho_max, color_clave=MENTA, alinear="c", borde=None, interlineado=1.12):
-        """partes: [(palabra, es_clave)]. Devuelve RGBA con el texto en una o más líneas."""
-        llave = ("b", tuple(partes), tam, ancho_max, color_clave, alinear, borde)
+    def bloque(self, partes, tam, ancho_max, color_clave=MENTA, alinear="c", borde=None, interlineado=1.12, marcador=False):
+        """partes: [(palabra, es_clave)]. Devuelve RGBA con el texto en una o más líneas.
+        marcador=True: la palabra clave va en letra oscura y se guardan sus cajas para pintarle detrás un marcador menta."""
+        llave = ("b", tuple(partes), tam, ancho_max, color_clave, alinear, borde, marcador)
         if llave in self._cache:
             return self._cache[llave]
         borde = self.px(8) if borde is None else borde
@@ -657,15 +702,22 @@ class Lienzo:
         Hb = int(alto_l * len(lineas) + borde * 4)
         img = Image.new("RGBA", (Wb, Hb), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
+        cajas = []
         y = borde * 2
         for l, an in zip(lineas, anchos):
             x = borde * 2 + ((Wb - borde * 4 - an) / 2 if alinear == "c" else 0)
             for w, k, lw in l:
-                d.text((x, y + self.px(6)), w, font=f, fill=NOCHE, stroke_width=borde, stroke_fill=NOCHE)  # sombra
-                d.text((x, y), w, font=f, fill=color_clave if k else BLANCO, stroke_width=borde, stroke_fill=NOCHE)
+                if marcador and k:
+                    l0, t0, r0, b0 = d.textbbox((x, y), w, font=f)
+                    cajas.append((l0 - self.px(14), t0 - self.px(10), r0 + self.px(14), b0 + self.px(12)))
+                    d.text((x, y), w, font=f, fill=NOCHE)
+                else:
+                    d.text((x, y + self.px(6)), w, font=f, fill=NOCHE, stroke_width=borde, stroke_fill=NOCHE)  # sombra
+                    d.text((x, y), w, font=f, fill=color_clave if k else BLANCO, stroke_width=borde, stroke_fill=NOCHE)
                 x += lw + esp
             y += alto_l
         self._cache[llave] = img
+        self._cajas[llave] = cajas
         return img
 
     def pegar(self, img, capa, cx, cy, escala=1.0, alfa=1.0):
@@ -692,6 +744,38 @@ class Lienzo:
             d.text((pw - l, ph - t), texto, font=f, fill=color)
             self._cache[llave] = img
         return self._cache[llave]
+
+
+class FondoVideo:
+    """Un video del tema, chiquito, borroso y oscuro, que corre detrás de las escenas gráficas."""
+
+    def __init__(self, ruta, W, H, cuadros):
+        self.W, self.H = W, H
+        self.w, self.h = W // 4, H // 4
+        vf = (f"fps={FPS},scale={self.w}:{self.h}:force_original_aspect_ratio=increase,crop={self.w}:{self.h},"
+              "boxblur=5:1,eq=brightness=-0.10:saturation=0.75")
+        self.p = subprocess.Popen(["ffmpeg", "-v", "error", "-stream_loop", "-1", "-i", str(ruta), "-vf", vf, "-frames:v", str(cuadros),
+                                   "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
+        self.crudo = None
+        self.tinte = Image.new("RGB", (W, H), NOCHE)
+
+    def avanzar(self):
+        datos = self.p.stdout.read(self.w * self.h * 3)
+        if len(datos) == self.w * self.h * 3:
+            self.crudo = datos
+
+    def cuadro_listo(self):
+        if not self.crudo:
+            return self.tinte.copy()
+        im = Image.frombytes("RGB", (self.w, self.h), self.crudo).resize((self.W, self.H), Image.BILINEAR)
+        return Image.blend(im, self.tinte, 0.52)
+
+    def cerrar(self):
+        try:
+            self.p.stdout.close()
+            self.p.wait(timeout=10)
+        except Exception:
+            self.p.kill()
 
 
 class Mascota:
@@ -861,6 +945,10 @@ def renderizar(esc, lienzo, mp3, dur_voz, cierre_seg, salida, tmp, siguiente="",
         stdin=subprocess.PIPE)
     t0 = time.time()
     hecho = 0
+    L.fondo_video = FondoVideo(esc[0]["video_fondo"], W, H, n_cuadros) if esc[0].get("video_fondo") else None
+    # barridos (transición tipo "wipe") en algunos cortes; en los demás, un golpe de color (glitch)
+    cortes = [int(round(e["ini"] * FPS)) for e in esc[1:]]
+    barridos = {c for j, c in enumerate(cortes) if j % 3 == 1 or esc[j + 1]["tipo"] in ("pregunta", "cierre")}
     for e in esc:
         fuente_medio = None
         if e["tipo"] in ("foto", "gancho") and e.get("foto"):
@@ -874,11 +962,17 @@ def renderizar(esc, lienzo, mp3, dur_voz, cierre_seg, salida, tmp, siguiente="",
         for k in range(e["n"]):
             t = k / FPS
             tg = e["ini"] + t
+            gidx = hecho + k
+            if L.fondo_video:
+                L.fondo_video.avanzar()
             img = fuente_medio.cuadro(t) if fuente_medio else L.fondo(tg)
             dibujar_escena(L, img, e, t, tg, anios, tarjeta, siguiente)
             # subtítulos arriba (no en la pregunta final ni en el cierre: ahí el texto ya está en pantalla)
             if e["tipo"] not in ("pregunta", "cierre", "aviso"):
                 dibujar_subtitulo(L, img, e, tg)
+            img = efectos_de_camara(L, img, e, t, k, gidx, barridos)
+            img.paste(L.vineta, (0, 0), L.vineta)
+            img.paste(L.grano[(gidx // 2) % 3], (0, 0), L.grano[(gidx // 2) % 3])
             img.paste(L.fija, (0, 0), L.fija)
             # barrita de avance abajo
             d = ImageDraw.Draw(img)
@@ -888,6 +982,8 @@ def renderizar(esc, lienzo, mp3, dur_voz, cierre_seg, salida, tmp, siguiente="",
         hecho += e["n"]
         if isinstance(fuente_medio, ClipMovil):
             fuente_medio.cerrar()
+    if L.fondo_video:
+        L.fondo_video.cerrar()
     video.stdin.close()
     video.wait()
     print(f"  dibujo: {hecho} cuadros en {time.time() - t0:.0f} s")
@@ -898,6 +994,34 @@ def renderizar(esc, lienzo, mp3, dur_voz, cierre_seg, salida, tmp, siguiente="",
                     "[v][s]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[a]",
                     "-map", "0:v", "-map", "[a]", "-t", f"{total:.2f}", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
                     "-movflags", "+faststart", str(salida)], check=True)
+
+
+def efectos_de_camara(L, img, e, t, k, gidx, barridos):
+    """Golpe de color al entrar a una escena, sacudida cuando cae un número y barridos menta en algunos cortes."""
+    from PIL import ImageChops
+    W, H = L.W, L.H
+    if e["i"] > 0 and k < 3 and (gidx not in barridos):  # separación de colores (glitch) de 3 cuadros
+        sh = L.px([16, 9, 4][k])
+        r, g, b = img.split()
+        img = Image.merge("RGB", (ImageChops.offset(r, sh, 0), g, ImageChops.offset(b, -sh, 0)))
+    temblor = 0
+    if e["tipo"] == "numero" and 1.15 <= t <= 1.45:
+        temblor = (1.45 - t) / 0.3
+    elif e["tipo"] in ("anio", "barras", "pregunta") and t <= 0.25:
+        temblor = (0.25 - t) / 0.25 * 0.7
+    if temblor > 0:
+        rnd = random.Random(gidx)
+        img = ImageChops.offset(img, int(rnd.uniform(-1, 1) * L.px(14) * temblor), int(rnd.uniform(-1, 1) * L.px(14) * temblor))
+    for c in barridos:
+        p = (gidx - (c - 5)) / 10
+        if 0 <= p <= 1:
+            d = ImageDraw.Draw(img)
+            xc = -0.7 * W + ease_io(p) * 2.4 * W
+            bw, sl = W * 0.42, H * 0.28
+            d.polygon([(xc - bw / 2 + sl, 0), (xc + bw / 2 + sl, 0), (xc + bw / 2 - sl, H), (xc - bw / 2 - sl, H)], fill=MENTA)
+            x2 = xc + bw / 2 + W * 0.08
+            d.polygon([(x2 + sl, 0), (x2 + W * 0.10 + sl, 0), (x2 + W * 0.10 - sl, H), (x2 - sl, H)], fill=VIOLETA)
+    return img
 
 
 def hacer_tarjeta(L, ruta):
@@ -939,10 +1063,18 @@ def dibujar_subtitulo(L, img, e, tg):
     for _, _, w in actual:
         limpio = w.upper().replace("{", "(").replace("}", ")")
         partes.append((limpio, bool(clave) and norm(w) == clave or bool(re.search(r"\d", w))))
-    bloque = L.bloque(tuple(partes), L.px(100), int(L.W * (0.86 if L.H > L.W else 0.70)))
+    ancho = int(L.W * (0.86 if L.H > L.W else 0.70))
+    bloque = L.bloque(tuple(partes), L.px(100), ancho, marcador=True)
+    cajas = L._cajas.get(("b", tuple(partes), L.px(100), ancho, MENTA, "c", None, True), [])
     dt = tg - actual[0][0]
     esc = 0.82 + 0.18 * ease_out(dt / 0.12) if dt >= 0 else 0.82
     cy = L.H * (0.245 if L.H > L.W else 0.18)
+    if cajas:  # marcador menta que se pinta de izquierda a derecha detrás de la palabra clave
+        prog = 0.25 + 0.75 * ease_out(dt / 0.16)
+        x0, y0 = L.W / 2 - bloque.width * esc / 2, cy - bloque.height * esc / 2
+        d = ImageDraw.Draw(img)
+        for (l, t_, r, b) in cajas:
+            d.rounded_rectangle([x0 + l * esc, y0 + t_ * esc, x0 + (l + (r - l) * prog) * esc, y0 + b * esc], radius=L.px(14), fill=MENTA)
     L.pegar(img, bloque, L.W / 2, cy, esc)
 
 
