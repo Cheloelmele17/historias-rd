@@ -1204,6 +1204,8 @@ def dibujar_escena(L, img, e, t, tg, anios, tarjeta, siguiente):
         if L.usuario:
             us = L.bloque(((L.usuario, True),), L.px(44), W, borde=L.px(5))
             L.pegar(img, us, W / 2, cy + m.height * 0.62 + boton.height + L.px(130))
+        donde = L.bloque((("YOUTUBE", False), ("·", True), ("TIKTOK", False), ("·", True), ("FACEBOOK", False)), L.px(34), W, borde=L.px(4))
+        L.pegar(img, donde, W / 2, cy + m.height * 0.62 + boton.height + L.px(200), ease_out((t - 0.5) / 0.3), ease_out((t - 0.5) / 0.3))
 
 
 def dibujar_aviso(L, img, e, t, tg):

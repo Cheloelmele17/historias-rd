@@ -33,8 +33,20 @@ UA = "DatoDiarioBot/1.0 (https://github.com/Cheloelmele17/historias-rd)"
 # Temas que mejor pagan en publicidad: tecnología, dinero, empresas, ciencia
 # Según las estadísticas (dic 2026), lo que más se ve: inventos y objetos de todos los días, dinero y empresas famosas.
 # Lo que menos: sondas espaciales con nombre técnico. Por eso espacio sale solo 1 de cada 10 veces.
-CATEGORIAS = ["INVENTIONS", "MONEY HISTORY", "FAMOUS COMPANIES", "EVERYDAY THINGS", "TECHNOLOGY",
-              "BUSINESS LEGENDS", "INVENTIONS", "HUMAN BODY", "ECONOMICS", "SPACE"]
+CATEGORIAS = ["EVERYDAY THINGS", "FAMOUS COMPANIES", "INVENTIONS", "FOOD ORIGINS", "MONEY HISTORY",
+              "BRAND STORIES", "EVERYDAY THINGS", "INVENTIONS", "FAMOUS COMPANIES", "FOOD ORIGINS"]
+# Tema fijo del canal (para que la gente sepa qué recibe y se suscriba): el origen sorprendente de cosas y marcas de todos los días.
+NICHO = ("the SURPRISING ORIGIN STORY of something ordinary people use, eat, buy or see every day "
+         "(an everyday object, a food or drink, a famous brand or company, a coin or banknote, a household invention)")
+# Cada video cuenta la historia desde un ángulo distinto, para que no salgan todos con la misma plantilla.
+ANGULOS = [
+    "THE ACCIDENT: tell it around the mistake or accident that created it.",
+    "THE RIVALRY: tell it around the people who fought, competed or sued over it.",
+    "MYTH VS TRUTH: open with what most people believe, then show what the article really says.",
+    "THE ORIGINAL PURPOSE: tell it around what it was first made for, and how that changed.",
+    "BY THE NUMBERS: build the story around the most impressive numbers and dates in the article.",
+    "THE FORGOTTEN PERSON: tell it around the person behind it that few people know.",
+]
 PRUEBA = "--prueba-local" in sys.argv
 # Estilo nuevo (escenas por frase, gráficos, mascota). Si falla, sale el estilo viejo. ESTILO_NUEVO=0 lo apaga.
 ESTILO_NUEVO = os.environ.get("ESTILO_NUEVO", "0") == "1"
@@ -155,13 +167,50 @@ def wiki_articulo(titulo):
     return {"titulo": p["title"], "url": p.get("fullurl", ""), "texto": texto.strip()}
 
 
+def tendencias():
+    """Lo que la gente busca HOY en EE. UU. (Google Trends) y lo más leído ayer en Wikipedia en inglés. Gratis y sin clave."""
+    out = []
+    try:
+        xml = bajar("https://trends.google.com/trending/rss?geo=US", timeout=30).decode("utf-8", "replace")
+        out += [re.sub(r"<!\[CDATA\[|\]\]>", "", t).strip() for t in re.findall(r"<item>\s*<title>(.*?)</title>", xml, re.S)][:25]
+    except Exception as e:
+        print(f"  Google Trends no respondió: {e}")
+    try:
+        ayer = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=1)
+        top = bajar_json(f"https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/{ayer:%Y/%m/%d}")
+        arts = [a["article"].replace("_", " ") for a in top["items"][0]["articles"]
+                if not re.match(r"(Main Page|Special:|Wikipedia:|Portal:|File:|Deaths in|List of|\d{4} in )", a["article"])]
+        out += arts[:60]
+    except Exception as e:
+        print(f"  lo más leído de Wikipedia no respondió: {e}")
+    return out
+
+
+def temas_de_tendencia(usados):
+    """La IA escoge, de lo que está de moda hoy, lo que encaja con el tema del canal (cosas, comidas, marcas, inventos)."""
+    lista = tendencias()
+    if not lista:
+        return []
+    print(f"  tendencias de hoy: {lista[:12]}...")
+    r, _ = preguntar("You pick topics for a short-video channel. Reply only JSON.",
+                     f"Channel theme: {NICHO}.\nThese are TRENDING searches and articles in the US today:\n{json.dumps(lista, ensure_ascii=False)}\n\n"
+                     "Pick at most 3 that are (or are directly about) an everyday object, food or drink, brand, company or invention with a surprising "
+                     "origin story. NOT people, NOT news events, NOT sports, NOT politics, NOT deaths or tragedies, NOT movies or shows. "
+                     "For each give the EXACT title of the English Wikipedia article about the THING itself (for a trending product, the product or "
+                     f"company article). If none fits, return an empty list. Do not use: {', '.join(usados[-120:]) or 'none'}.\n"
+                     '{"titulos": ["..."]}', temperatura=0.2)
+    t = [x for x in (r.get("titulos") or []) if isinstance(x, str)][:3]
+    print(f"  tendencias que encajan con el canal: {t or 'ninguna'}")
+    return t
+
+
 def escoger_tema(categoria, usados):
     sistema = ("You are the editor of a short-video channel of surprising facts for a US audience. You propose English "
                "Wikipedia articles full of surprising, verifiable facts. Reply only with JSON.")
     lista = ", ".join(usados[-120:]) or "none"
-    usuario = (f"Category: {categoria}. Give me 8 EXACT titles of existing articles on en.wikipedia.org "
-               f"(CONCRETE, specific topics: one invention, one company, one coin or banknote, one market crash, one machine, one spacecraft, "
-               f"one discovery; NOT whole countries or broad topics, no living people, no politics, nothing about what to invest in). "
+    usuario = (f"Channel theme: {NICHO}. Category: {categoria}. Give me 8 EXACT titles of existing articles on en.wikipedia.org "
+               f"(CONCRETE, specific things: an everyday object, a food or drink, a famous brand or company, a coin or banknote, "
+               f"a household invention; NOT whole countries or broad topics, no living people, no politics, nothing about what to invest in). "
                f"PREFER things ordinary people know or use every day (objects, famous brands, money, food, the body) whose story has a "
                f"surprising twist: who invented it, how it started, a crazy accident or mistake behind it. "
                f"AVOID obscure technical subjects like spacecraft or instruments known only by their code name. "
@@ -172,6 +221,12 @@ def escoger_tema(categoria, usados):
     titulos = [t for t in lista_t if isinstance(t, str)]
     print(f"  propuestas: {titulos}", flush=True)
     random.shuffle(titulos)
+    try:  # lo que está de moda hoy va primero (si encaja con el canal y Wikipedia tiene material)
+        de_moda = temas_de_tendencia(usados)
+    except BaseException as e:
+        print(f"  no se pudieron revisar las tendencias: {e}")
+        de_moda = []
+    titulos = de_moda + [t for t in titulos if t not in de_moda]
     for t in titulos:
         try:
             art = wiki_articulo(t)
@@ -202,7 +257,8 @@ ALWAYS write numbers and money in DIGITS, never in words ("$15", "400 dollars", 
 NO FILLER: every sentence must carry a concrete fact from the article or be the final question. Never write empty lines like
 "It is small but mighty", "It has a complicated history", "It is truly the ultimate tool", "The history is deeper than you think".
 No investment or financial advice, only facts and history.
-1) First sentence: a strong hook of 12 words max.
+1) First sentence: a strong hook of 10 words max that makes people NEED to keep watching (a shocking claim or a question).
+   Around the middle, leave an open loop ("but the strangest part comes at the end") and keep the MOST surprising fact for the last third.
 2) 2 or 3 interesting facts from the article, with the why.
 3) The LAST sentence must be a question so people comment; nothing after it. Do NOT ask people to follow.
 COVER ("portada") and "titulo": curiosity style that makes people NEED to know, without giving the answer away,
@@ -796,7 +852,9 @@ def main():
         usados = [l.split("|")[3].strip() for l in reg]
         print(f"{SERIE} #{numero:03d} · categoría: {categoria}", flush=True)
         art = escoger_tema(categoria, usados)
-        g, revisar = escribir_guion(art)
+        angulo = ANGULOS[(numero - 1) % len(ANGULOS)]
+        print(f"Ángulo de la historia: {angulo.split(':')[0]}")
+        g, revisar = escribir_guion(art, f"STORY ANGLE for this video (use it only if the article supports it): {angulo}")
         try:  # traducción solo para el dueño; si falla, no pasa nada
             tr, _ = preguntar("Translate the user's text into natural Spanish. Reply only JSON: {\"es\": \"...\"}",
                               g["narracion"], temperatura=0.2)
