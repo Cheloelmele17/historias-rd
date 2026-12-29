@@ -192,7 +192,8 @@ Reply ONLY JSON: {{"categoria": "...", "escenas": [{{"i": 0, "foto": "...", "cli
 
 SISTEMA_ELEGIR = """You pick the picture for each scene of a short fact video. For every scene I give the sentence being spoken and a list of
 candidate pictures (P = real photo from Wikimedia Commons with its file name and description, C = stock video with its description).
-Pick the ONE candidate that clearly shows what THAT sentence is about. Real photos of the exact topic are best.
+Pick the ONE candidate that best shows what THAT sentence is about. Real photos of the exact topic are best.
+If the sentence talks about the topic in general (not about a specific different thing), a photo of the main subject of the video is a good pick.
 A stock video is fine only if it literally shows the thing said (chocolate for chocolate, a factory for a factory). Never pick something unrelated
 (no swans when the sentence is about chocolate). If no candidate clearly fits, answer "none". Do not use the same candidate twice.
 Reply ONLY JSON: {"elecciones": [{"i": 0, "id": "P3"}, {"i": 1, "id": "none"}]}"""
@@ -311,15 +312,16 @@ def elegir(hv, escenas, articulo_titulo, tmp):
         vistos = {f["titulo"] for f in fotos}
         fotos += [f for f in del_articulo if f["titulo"] not in vistos]
         clips = _clips_candidatos(hv, e["clip_q"]) if e["clip_q"] and e["tipo"] == "medio" else []
-        lista = [("P%d" % k, "foto", f) for k, f in enumerate(fotos[:10])] + [("C%d" % k, "clip", c) for k, c in enumerate(clips)]
+        lista = [("P%d" % k, "foto", f) for k, f in enumerate(fotos[:6])] + [("C%d" % k, "clip", c) for k, c in enumerate(clips[:3])]
         cands[e["i"]] = {cid: (tipo, x) for cid, tipo, x in lista}
-        pedido.append({"i": e["i"], "frase": e["texto"], "candidatos": {cid: (_desc_commons(x) if tipo == "foto" else "video: " + x["desc"])
+        pedido.append({"i": e["i"], "frase": e["texto"], "candidatos": {cid: (_desc_commons(x)[:90] if tipo == "foto" else "video: " + x["desc"][:60])
                                                                          for cid, tipo, x in lista}})
     elecciones = {}
-    if pedido:
-        r, quien = hv.preguntar(SISTEMA_ELEGIR, json.dumps({"tema": articulo_titulo, "escenas": pedido}, ensure_ascii=False)[:24000],
-                                temperatura=0.1)
-        print(f"Elección de imágenes ({quien})")
+    # en partes, para no pasar el límite de Groq (8000 palabras-token por minuto)
+    for k in range(0, len(pedido), 9):
+        parte = pedido[k:k + 9]
+        r, quien = hv.preguntar(SISTEMA_ELEGIR, json.dumps({"tema": articulo_titulo, "escenas": parte}, ensure_ascii=False), temperatura=0.1)
+        print(f"Elección de imágenes {k // 9 + 1} ({quien})")
         for x in r.get("elecciones", []):
             try:
                 elecciones[int(x.get("i"))] = str(x.get("id") or "none")
@@ -334,9 +336,11 @@ def elegir(hv, escenas, articulo_titulo, tmp):
         if e["tipo"] == "gancho" and not opcion:  # el gancho siempre lleva la foto principal del tema
             opcion = next((("foto", f) for f in del_articulo if f["titulo"] not in usados), None)
         if not opcion:
+            print(f"  escena {e['i']} [{e['texto'][:60]}] -> nada pega: escena gráfica")
             e["tipo"] = "texto" if e["tipo"] == "medio" else e["tipo"]
             continue
         tipo, x = opcion
+        print(f"  escena {e['i']} [{e['texto'][:60]}] -> {cid}: {(_desc_commons(x) if tipo == 'foto' else 'video ' + x['desc'])[:80]}")
         clave_uso = x.get("titulo") or x.get("link")
         if clave_uso in usados:
             e["tipo"] = "texto" if e["tipo"] == "medio" else e["tipo"]
@@ -961,6 +965,7 @@ def hacer_short(hv, art, g, mp3, palabras_tts, hablado, numero, categorias, cate
     dur_voz = hv.duracion(mp3)
     esc = planear(tokens, dur_voz)
     cat = plan_ia(hv, esc, art["titulo"], categorias) or categoria
+    print(f"Categoría que corresponde al tema: {cat}")
     creditos = elegir(hv, esc, art["titulo"], hv.TMP)
     print("Escenas:", " | ".join(f"{e['i']}:{e['tipo']}({e['fin'] - e['ini']:.1f}s)" for e in esc))
     L = Lienzo(1080, 1920, hv.fuente, numero, cat, siguiente, hv.USUARIO)

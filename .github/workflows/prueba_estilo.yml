@@ -7,7 +7,7 @@ on:
     paths: [estilo.py, hacer_video.py, .github/workflows/prueba_estilo.yml]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency: prueba-estilo
 jobs:
   prueba:
@@ -37,12 +37,10 @@ jobs:
           python3 hacer_video.py
           echo "Tardó $(( $(date +%s) - inicio )) segundos"
           echo "===== GUION ====="; cat salida/guion.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: short-prueba
-          path: |
-            salida/video.mp4
-            salida/portada.jpg
-            salida/guion.txt
-            salida/descripcion.txt
-          retention-days: 7
+      - name: Dejar el video de prueba en "prueba-estilo" (NO toca "ultimo")
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete prueba-estilo -y --cleanup-tag || true
+          gh release create prueba-estilo salida/video.mp4 salida/portada.jpg salida/guion.txt salida/descripcion.txt \
+            --target estilo-nuevo --prerelease --latest=false --title "PRUEBA estilo nuevo (no publicado)" --notes "Video de prueba del estilo nuevo. No se publicó en ningún lado."
