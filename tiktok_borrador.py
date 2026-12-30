@@ -68,13 +68,19 @@ def subir(ruta):
     n = len(video)
     acceso = token_fresco()
     cab = {"Authorization": f"Bearer {acceso}", "Content-Type": "application/json; charset=UTF-8"}
+    # TikTok acepta un solo pedazo hasta 64 MB; si pesa más, se manda en pedazos de 10 MB (el último lleva el sobrante)
+    pedazo = n if n <= 64_000_000 else 10_000_000
+    cuantos = max(1, n // pedazo)
     ini = pedir(f"{API}/post/publish/inbox/video/init/", headers=cab, cuerpo=json.dumps(
-        {"source_info": {"source": "FILE_UPLOAD", "video_size": n, "chunk_size": n, "total_chunk_count": 1}}).encode())
+        {"source_info": {"source": "FILE_UPLOAD", "video_size": n, "chunk_size": pedazo, "total_chunk_count": cuantos}}).encode())
     if ini.get("error", {}).get("code") not in (None, "ok"):
         raise SystemExit(f"TikTok rechazó el inicio: {ini['error']}")
     d = ini["data"]
-    pedir(d["upload_url"], metodo="PUT", cuerpo=video,
-          headers={"Content-Type": "video/mp4", "Content-Length": str(n), "Content-Range": f"bytes 0-{n - 1}/{n}"})
+    for k in range(cuantos):
+        a = k * pedazo
+        z = n if k == cuantos - 1 else a + pedazo
+        pedir(d["upload_url"], metodo="PUT", cuerpo=video[a:z],
+              headers={"Content-Type": "video/mp4", "Content-Length": str(z - a), "Content-Range": f"bytes {a}-{z - 1}/{n}"})
     print("Video subido a TikTok, revisando...")
     estado = ""
     for _ in range(20):
