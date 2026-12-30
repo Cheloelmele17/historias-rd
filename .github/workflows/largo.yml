@@ -4,7 +4,7 @@
 name: Video largo
 on:
   schedule:
-    - cron: "0,20,40 10,11 * * *"   # 6:00 a 7:40 AM hora RD (el primero que corre lo hace; los demás ven que ya está)
+    - cron: "3,13,23,33,43,53 10,11 * * *"   # 6:03 a 7:53 AM hora RD (minutos raros: GitHub salta los de :00) (el primero que corre lo hace; los demás ven que ya está)
   workflow_dispatch:
     inputs:
       forzar:
