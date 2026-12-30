@@ -980,7 +980,7 @@ def subtitulo_trozos(e):
     return trozos
 
 
-def renderizar(esc, lienzo, mp3, dur_voz, cierre_seg, salida, tmp, siguiente="", sfx=True, x264=("-crf", "20")):
+def renderizar(esc, lienzo, mp3, dur_voz, cierre_seg, salida, tmp, siguiente="", sfx=True, x264=("-crf", "21", "-maxrate", "7M", "-bufsize", "14M")):
     """Dibuja todo el video y lo codifica. esc: escenas con tipo, palabras, foto/clip."""
     L, W, H = lienzo, lienzo.W, lienzo.H
     total = dur_voz + cierre_seg
