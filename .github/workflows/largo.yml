@@ -1,10 +1,12 @@
-# VIDEO LARGO diario para YouTube (horizontal, 4 a 6 min). Se hace temprano (desde las 6:00 AM hora RD)
+# VIDEO LARGO diario para YouTube (horizontal, 4 a 6 min). Se hace la noche antes (8 PM; respaldo a las 6 AM)
 # para que el short de las 8 AM salga del MISMO tema e invite a verlo. Si falla o se tarda, el short sale normal.
 # NO publica nada: deja el video en el release "largo" y el tema en docs/largo_hoy.json. La subida a YouTube la hace Ramón.
 name: Video largo
 on:
   schedule:
-    - cron: "3,13,23,33,43,53 10,11 * * *"   # 6:03 a 7:53 AM hora RD (minutos raros: GitHub salta los de :00) (el primero que corre lo hace; los demás ven que ya está)
+    - cron: "13,43 0,1,2 * * *"               # 8:13 a 10:43 PM hora RD: se hace la NOCHE ANTES (para el short de las 8 AM de mañana)
+    - cron: "3,13,23,33,43,53 10,11 * * *"   # 6:03 a 7:53 AM hora RD: respaldo por si de noche no salió
+    # además, "Video diario" (que lo despierta cron-job.org) lo llama de noche, porque GitHub a veces no corre estos relojes
   workflow_dispatch:
     inputs:
       forzar:
@@ -29,7 +31,9 @@ jobs:
           python3 - <<'PY'
           import datetime, json, os, pathlib
           ahora = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-4)))
-          hoy = str(ahora.date())
+          # de noche (8 PM a 12) se hace el largo de MAÑANA; de madrugada (5 a 8 AM), el de hoy si de noche no salió
+          noche = 20 <= ahora.hour < 24
+          hoy = str((ahora + datetime.timedelta(days=1)).date() if noche else ahora.date())
           hecho = False
           p = pathlib.Path("docs/largo_hoy.json")
           if p.exists():
@@ -40,7 +44,10 @@ jobs:
           # el short de la mañana ya salió: no tiene sentido hacer el largo de su tema después
           reg = pathlib.Path("registro.txt").read_text(encoding="utf-8").splitlines() if pathlib.Path("registro.txt").exists() else []
           short_hecho = any(l.split("|")[0].strip() == hoy and l.split("|")[-1].strip() == "A" for l in reg if l.count("|") >= 4)
-          si = os.environ.get("FORZAR") == "si" or (not hecho and not short_hecho and 5 <= ahora.hour < 8)
+          # de noche, solo después de que salió el short de la noche (así el número del largo es el del short de mañana)
+          noche_lista = any(l.split("|")[0].strip() == str(ahora.date()) and l.split("|")[-1].strip() == "B" for l in reg if l.count("|") >= 4)
+          ventana = (noche and noche_lista) or 5 <= ahora.hour < 8
+          si = os.environ.get("FORZAR") == "si" or (not hecho and not short_hecho and ventana)
           print(f"hoy={hoy} largo_hecho={hecho} short_hecho={short_hecho} -> {'HACER' if si else 'no toca'}")
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"si={'true' if si else 'false'}\nfecha={hoy}\n")
@@ -88,6 +95,6 @@ jobs:
           git config user.name "robot-dato"
           git config user.email "robot-dato@users.noreply.github.com"
           git add docs/largo_hoy.json
-          git commit -m "Video largo del $(date -u +%Y-%m-%d)" || echo "sin cambios"
+          git commit -m "Video largo para el ${{ steps.toca.outputs.fecha }}" || echo "sin cambios"
           git pull --rebase -q || true
           git push

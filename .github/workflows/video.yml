@@ -17,6 +17,7 @@ on:
         default: "no"
 permissions:
   contents: write
+  actions: write
 concurrency: video
 jobs:
   video:
@@ -26,6 +27,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main  # siempre la versión más nueva del registro (evita hacer dos videos en el mismo turno)
+      - name: Despertar al video largo y a Facebook (GitHub a veces no corre sus relojes)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          h=$(TZ=America/Santo_Domingo date +%-H)
+          if [ "$h" -ge 20 ]; then gh workflow run largo.yml -R "$GITHUB_REPOSITORY" && echo "largo despertado"; fi
+          if [ "$h" -eq 12 ]; then gh workflow run fb_largo.yml -R "$GITHUB_REPOSITORY" && echo "Facebook largo despertado"; fi
       - name: ¿Toca hacer video?
         id: toca
         env:
