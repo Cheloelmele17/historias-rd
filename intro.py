@@ -44,7 +44,7 @@ def _titulo_palabras(L, palabras, resaltar, tam, ancho_max):
     """Cada palabra como imagen aparte (para que entren una por una) y sus posiciones en líneas centradas."""
     f = L.fuente(tam)
     prueba = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
-    esp = prueba.textlength(" ", font=f) - L.px(36)
+    esp = prueba.textlength(" ", font=f) - L.px(18)
     borde = L.px(10)
     imgs = []
     for w in palabras:
