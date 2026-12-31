@@ -1,0 +1,38 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Subir video – Rulo y Yema</title><meta name="robots" content="noindex">
+<meta name="theme-color" content="#231652"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="logo.jpg"><link rel="icon" href="logo.jpg">
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,sans-serif;background:#231652;color:#fff}
+.w{max-width:520px;margin:0 auto;padding:16px}
+.c{display:flex;gap:12px;align-items:center;margin-bottom:14px}.c img{width:56px;height:56px;border-radius:50%}
+h1{font-size:22px;margin:0}h2{font-size:20px;margin:0 0 8px;color:#ffd23f}.s{color:#c5b9f5;font-size:14px;margin:0}
+article{border-top:2px solid #4a35a0;padding:18px 0}
+video{display:block;width:100%;border-radius:14px;background:#000;max-height:56vh}
+button{display:block;width:100%;margin:10px 0;padding:15px;border-radius:12px;border:0;font:700 17px system-ui,sans-serif;background:#4a35a0;color:#fff;cursor:pointer}
+button.m{background:#ffd23f;color:#1b1430}button:disabled{opacity:.6}
+label{font-size:14px;color:#ffd23f;font-weight:700;display:block;margin-top:14px}
+.t{background:#170d3a;border-radius:12px;padding:12px;white-space:pre-wrap;font-size:15px;margin-top:4px;overflow-wrap:anywhere}
+ol{background:#170d3a;border-radius:12px;padding:12px 12px 12px 32px;margin:14px 0 0;font-size:15px}
+</style></head><body><div class="w">
+<div class="c"><img src="logo.jpg" alt=""><div><h1>Rulo y Yema</h1><p class="s">Videos listos para subir a YouTube</p></div></div>
+<div id="l"><p>Cargando...</p></div></div><script>
+const R='https://raw.githubusercontent.com/Cheloelmele17/historias-rd/rulo/',$=(t,p,c)=>{const e=document.createElement(t);Object.assign(e,p||{});(c||[]).forEach(x=>e.append(x));return e};
+function copiar(l,x){const b=$('button',{textContent:'📋 Copiar '+l});b.onclick=()=>navigator.clipboard.writeText(x).then(()=>{b.textContent='✅ Copiado';setTimeout(()=>b.textContent='📋 Copiar '+l,1500)}).catch(()=>alert('Mantén el dedo sobre el texto para copiarlo.'));return b}
+function compartir(texto,nombre,tipo,ruta,listo){let f=null;const b=$('button',{textContent:'⏳ Preparando...',disabled:true});
+ const cargar=async()=>{b.disabled=true;b.textContent='⏳ Preparando...';try{const r=await fetch(R+ruta);if(!r.ok)throw 0;f=new File([await r.blob()],nombre,{type:tipo});b.textContent=texto;listo&&listo(URL.createObjectURL(f))}catch{b.textContent='No cargó. Toca para intentar otra vez'}b.disabled=false};
+ b.onclick=()=>{if(!f)return cargar();
+  if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(e=>{if(e.name!=='AbortError')alert('No se pudo compartir. Toca otra vez.')});
+  else{const a=$('a',{href:URL.createObjectURL(f),download:nombre});document.body.append(a);a.click();a.remove()}};
+ cargar();return b}
+fetch(R+'lista.json?x='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(V=>{const l=document.getElementById('l');l.textContent='';
+ if(!V.length)l.append($('p',{textContent:'No hay videos pendientes por ahora.'}));
+ V.forEach(o=>{const v=$('video',{controls:true,playsInline:true,poster:R+o.miniatura});
+  const s=compartir('📤 Compartir video a YouTube',o.nombre+'.mp4','video/mp4',o.video,u=>v.src=u);s.className='m';
+  l.append($('article',{},[$('h2',{textContent:o.nombre}),v,s,
+   $('label',{textContent:'Título'}),$('div',{className:'t',textContent:o.titulo}),copiar('título',o.titulo),
+   $('label',{textContent:'Descripción'}),$('div',{className:'t',textContent:o.descripcion}),copiar('descripción',o.descripcion),
+   $('label',{textContent:'Miniatura (opcional)'}),compartir('🖼️ Guardar miniatura',o.nombre+'.jpg','image/jpeg',o.miniatura),
+   $('ol',{},['Toca Compartir y elige YouTube.','Revisa que estés en el canal Rulo y Yema.','Pega el título y la descripción.','Público: '+o.publico+'.','Toca Subir.'].map(x=>$('li',{textContent:x})))]))})
+}).catch(()=>document.getElementById('l').textContent='No se pudo cargar. Revisa tu internet y vuelve a abrir la página.');
+</script></body></html>
