@@ -10,6 +10,7 @@ import asyncio, datetime, json, os, pathlib, re, sys, time, traceback
 os.environ.setdefault("PRIORIDAD", "largo")  # el largo usa primero los modelos de respaldo: el mejor se guarda para los shorts
 import hacer_video as hv
 import estilo
+import intro
 from PIL import Image, ImageDraw, ImageFilter
 
 SAL = hv.RAIZ / "salida_largo"
@@ -226,11 +227,28 @@ def main():
     video = SAL / "largo.mp4"
     estilo.renderizar(esc, L, mp3, dur, 3.0, video, hv.TMP, "NEW ORIGIN STORY EVERY DAY",
                       x264=("-crf", "25", "-maxrate", "1900k", "-bufsize", "3800k"))
+    foto_mini = next((e["foto"] for e in esc if e.get("foto")), None)
+    # intro animada delante (si falla, el video sale sin intro)
+    extra = 0.0
+    try:
+        print("Haciendo la intro...", flush=True)
+        x264 = ("-crf", "25", "-maxrate", "1900k", "-bufsize", "3800k")
+        sin_intro = SAL / "largo_sin_intro.mp4"
+        video.replace(sin_intro)
+        extra = intro.hacer_intro(L, foto_mini, g["miniatura"], g.get("resaltar"), numero, hv.TMP / "intro.mp4", hv.TMP, 24, x264)
+        intro.pegar_delante(hv.TMP / "intro.mp4", sin_intro, video, x264)
+        sin_intro.unlink()
+        print(f"Intro lista ({extra:.1f} s)")
+    except Exception:
+        traceback.print_exc()
+        print("La intro falló: el video sale sin intro")
+        extra = 0.0
+        if (SAL / "largo_sin_intro.mp4").exists():
+            (SAL / "largo_sin_intro.mp4").replace(video)
     estilo.set_fps(30)
     print(f"Video largo: {hv.duracion(video) / 60:.1f} min, {video.stat().st_size / 1e6:.0f} MB")
     # capítulos con minutos (YouTube los pide desde 0:00)
-    marcas = ["0:00 Intro"] + [f"{mmss(e['ini'])} {e['cap_titulo']}" for e in esc if e["tipo"] == "capitulo"]
-    foto_mini = next((e["foto"] for e in esc if e.get("foto")), None)
+    marcas = ["0:00 Intro"] + [f"{mmss(e['ini'] + extra)} {e['cap_titulo']}" for e in esc if e["tipo"] == "capitulo"]
     if foto_mini:
         miniatura(foto_mini, g["miniatura"], g.get("resaltar"), numero, L)
     etiquetas = [str(t).strip().lstrip("#") for t in (g.get("etiquetas") or []) if str(t).strip()][:15]
