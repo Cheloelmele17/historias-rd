@@ -20,7 +20,7 @@ ol{background:#170d3a;border-radius:12px;padding:12px 12px 12px 32px;margin:14px
 const R='https://raw.githubusercontent.com/Cheloelmele17/historias-rd/rulo/',$=(t,p,c)=>{const e=document.createElement(t);Object.assign(e,p||{});(c||[]).forEach(x=>e.append(x));return e};
 function copiar(l,x){const b=$('button',{textContent:'📋 Copiar '+l});b.onclick=()=>navigator.clipboard.writeText(x).then(()=>{b.textContent='✅ Copiado';setTimeout(()=>b.textContent='📋 Copiar '+l,1500)}).catch(()=>alert('Mantén el dedo sobre el texto para copiarlo.'));return b}
 function compartir(texto,nombre,tipo,ruta,listo){let f=null;const b=$('button',{textContent:'⏳ Preparando...',disabled:true});
- const cargar=async()=>{b.disabled=true;b.textContent='⏳ Preparando...';try{const r=await fetch(R+ruta);if(!r.ok)throw 0;f=new File([await r.blob()],nombre,{type:tipo});b.textContent=texto;listo&&listo(URL.createObjectURL(f))}catch{b.textContent='No cargó. Toca para intentar otra vez'}b.disabled=false};
+ const cargar=async()=>{b.disabled=true;b.textContent='⏳ Preparando...';try{let x;for(const u of [ruta,R+ruta]){try{const r=await fetch(u);if(r.ok){x=await r.blob();if(x.size>20000)break;x=0}}catch{}}if(!x)throw 0;f=new File([x],nombre,{type:tipo});b.textContent=texto;listo&&listo(URL.createObjectURL(f))}catch{b.textContent='No cargó. Toca para intentar otra vez'}b.disabled=false};
  b.onclick=()=>{if(!f)return cargar();
   if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(e=>{if(e.name!=='AbortError')alert('No se pudo compartir. Toca otra vez.')});
   else{const a=$('a',{href:URL.createObjectURL(f),download:nombre});document.body.append(a);a.click();a.remove()}};
