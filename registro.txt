@@ -102,3 +102,4 @@
 2026-12-31 | #101 | FAMOUS COMPANIES | Frontier Airlines | A
 2026-12-31 | #102 | FOOD ORIGINS | Risotto | B
 2027-01-01 | #103 | FOOD ORIGINS | Chocolate | A
+2027-01-01 | #104 | BRAND STORIES | XXXX (beer) | B
