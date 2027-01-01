@@ -1,0 +1,143 @@
+  formato: top3 | nuevos: [('Thrift Off', 32, 204994), ('Chop a Tree and Grow an Egg', 58, 173450), ('CALAMITY', 73, 166240), ('Phonk Chess', 19, 83710), ('GOOF', 34, 76096), ('Last Warzone', 17, 68884)] | subieron: []
+  respondió groq:openai/gpt-oss-120b
+{
+ "titulo": "3 juegos NUEVOS de Roblox que están explotando 🚀",
+ "descripcion": "Los datos son de hoy mismo. ¿Cuál vas a probar primero? 👇",
+ "hashtags": [
+  "#roblox",
+  "#robloxespañol",
+  "#gaming",
+  "#videojuegos"
+ ],
+ "mini1": "3 NUEVOS",
+ "mini2": "¡JUÉGALOS YA!",
+ "tomas": [
+  {
+   "quien": "R",
+   "tipo": "gancho",
+   "cartel": "TRES NUEVOS",
+   "icono": "cohete",
+   "texto": "Estos tres juegos nuevos de Roblox están explotando hoy. Y el primero es una locura."
+  },
+  {
+   "quien": "H",
+   "tipo": "",
+   "cartel": "",
+   "icono": "reloj",
+   "texto": "Apúrate, que tengo la sartén puesta."
+  },
+  {
+   "quien": "R",
+   "tipo": "cartel",
+   "cartel": "CALAMITY",
+   "icono": "mundo",
+   "texto": "Número tres: CALAMITY."
+  },
+  {
+   "quien": "R",
+   "tipo": "misterio",
+   "cartel": "PUESTO 3",
+   "icono": "mundo",
+   "texto": "Exploras un mundo voxel abierto sin límites."
+  },
+  {
+   "quien": "H",
+   "tipo": "",
+   "cartel": "",
+   "icono": "mundo",
+   "texto": "Perfecto. Otra cosa para no dormir."
+  },
+  {
+   "quien": "R",
+   "tipo": "numero",
+   "cartel": "",
+   "icono": "mundo",
+   "texto": "Tiene 73 días de creado, y ahora mismo lo juegan más de 166,000 personas.",
+   "valor": 166000,
+   "unidad": "JUGANDO AHORA"
+  },
+  {
+   "quien": "R",
+   "tipo": "cartel",
+   "cartel": "CHOP A TREE AND GROW AN EGG",
+   "icono": "mando",
+   "texto": "Número dos: Chop a Tree and Grow an Egg."
+  },
+  {
+   "quien": "R",
+   "tipo": "persona",
+   "cartel": "PUESTO 2",
+   "icono": "mando",
+   "texto": "Cortas árboles de chocolate y alimentas un huevo para evolucionarlo."
+  },
+  {
+   "quien": "H",
+   "tipo": "",
+   "cartel": "",
+   "icono": "mando",
+   "texto": "Ya me dio ansiedad."
+  },
+  {
+   "quien": "R",
+   "tipo": "numero",
+   "cartel": "",
+   "icono": "mando",
+   "texto": "Tiene 58 días de creado, y ahora mismo lo juegan más de 173,000 personas.",
+   "valor": 173000,
+   "unidad": "JUGANDO AHORA"
+  },
+  {
+   "quien": "R",
+   "tipo": "cartel",
+   "cartel": "THRIFT OFF",
+   "icono": "mando",
+   "texto": "Número uno: Thrift Off."
+  },
+  {
+   "quien": "R",
+   "tipo": "cartel",
+   "cartel": "PUESTO 1",
+   "icono": "mando",
+   "texto": "Compites vistiendo ropa para ganar rondas y dinero."
+  },
+  {
+   "quien": "H",
+   "tipo": "",
+   "cartel": "",
+   "icono": "mando",
+   "texto": "Eso es mi lunes, pero con gráficos."
+  },
+  {
+   "quien": "R",
+   "tipo": "numero",
+   "cartel": "",
+   "icono": "mando",
+   "texto": "Tiene 32 días de creado, y ahora mismo lo juegan más de 204,000 personas.",
+   "valor": 204000,
+   "unidad": "JUGANDO AHORA"
+  },
+  {
+   "quien": "R",
+   "tipo": "pregunta",
+   "cartel": "ELIGE UNO",
+   "icono": "mando",
+   "texto": "¿Cuál vas a probar primero? Te leo en los comentarios."
+  },
+  {
+   "quien": "H",
+   "tipo": "",
+   "cartel": "",
+   "icono": "corazon",
+   "texto": "Yo voto por dormir."
+  }
+ ],
+ "clave": "top3:Thrift Off",
+ "nombre": "3 juegos nuevos",
+ "decir": {
+  "Thrift Off": "Zrift Of",
+  "Chop a Tree and Grow an Egg": "Chop a Trii",
+  "CALAMITY": "Calamity"
+ },
+ "n": 4,
+ "articulo": "top3:Thrift Off"
+}

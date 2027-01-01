@@ -1,0 +1,130 @@
+  formato: versus | nuevos: [('Thrift Off', 32, 204766), ('Chop a Tree and Grow an Egg', 58, 174005), ('CALAMITY', 73, 167089), ('Phonk Chess', 19, 83710), ('GOOF', 34, 76096), ('Last Warzone', 17, 68884)] | subieron: []
+{
+ "titulo": "ROBLOX vs STEAM: ¿quién tiene MÁS gente? 🥊",
+ "descripcion": "El más jugado de Roblox contra el más jugado de Steam, con datos de hoy. ¿De qué equipo eres? 👇",
+ "hashtags": [
+  "#roblox",
+  "#steam",
+  "#gaming",
+  "#videojuegos"
+ ],
+ "mini1": "ROBLOX VS",
+ "mini2": "STEAM",
+ "tomas": [
+  {
+   "quien": "R",
+   "tipo": "gancho",
+   "cartel": "¿QUIÉN GANA?",
+   "icono": "fuego",
+   "texto": "El juego más jugado de Roblox, contra el más jugado de Steam. ¿Quién gana?"
+  },
+  {
+   "quien": "H",
+   "tipo": "",
+   "cartel": "",
+   "icono": "pelota",
+   "texto": "¡Pelea! Yo llevo las palomitas."
+  },
+  {
+   "quien": "R",
+   "tipo": "cartel",
+   "cartel": "LAS REGLAS",
+   "icono": "contrato",
+   "texto": "La regla es simple: cuánta gente juega a la vez."
+  },
+  {
+   "quien": "R",
+   "tipo": "persona",
+   "cartel": "ESQUINA AZUL",
+   "icono": "computadora",
+   "texto": "De un lado, Steam, con Counter-Strike 2."
+  },
+  {
+   "quien": "R",
+   "tipo": "numero",
+   "cartel": "",
+   "icono": "computadora",
+   "texto": "Su último pico fue de más de 1.3 millones de jugadores a la vez.",
+   "valor": 1300000,
+   "unidad": "EN STEAM"
+  },
+  {
+   "quien": "H",
+   "tipo": "",
+   "cartel": "",
+   "icono": "casa",
+   "texto": "Eso es más gente que en mi barrio."
+  },
+  {
+   "quien": "R",
+   "tipo": "misterio",
+   "cartel": "ESQUINA ROJA",
+   "icono": "bloques",
+   "texto": "Del otro lado, Roblox, con Anime Pixel Legends."
+  },
+  {
+   "quien": "R",
+   "tipo": "cartel",
+   "cartel": "OJO CON ESTO",
+   "icono": "lupa",
+   "texto": "Y no son todos sus jugadores. Son los de este momento: más de 1.1 millones."
+  },
+  {
+   "quien": "R",
+   "tipo": "comparar",
+   "cartel": "EL RESULTADO",
+   "icono": "trofeo",
+   "texto": "Gana Steam. Y no fue tan cerrado.",
+   "a": {
+    "nombre": "STEAM",
+    "valor": 1311202
+   },
+   "b": {
+    "nombre": "ROBLOX",
+    "valor": 1149903
+   }
+  },
+  {
+   "quien": "H",
+   "tipo": "",
+   "cartel": "",
+   "icono": "fuego",
+   "texto": "¡Revancha! Ya compré las palomitas."
+  },
+  {
+   "quien": "R",
+   "tipo": "victoria",
+   "cartel": "PERO…",
+   "icono": "trofeo",
+   "texto": "Pero espera. Steam tiene su segundo juego, y Roblox también."
+  },
+  {
+   "quien": "R",
+   "tipo": "numero",
+   "cartel": "",
+   "icono": "bloques",
+   "texto": "El segundo de Roblox, Blox Fruits, tiene más de 695,000.",
+   "valor": 695000,
+   "unidad": "EL SEGUNDO"
+  },
+  {
+   "quien": "R",
+   "tipo": "pregunta",
+   "cartel": "TU EQUIPO",
+   "icono": "mando",
+   "texto": "¿Tú eres de Roblox, o de Steam? Te leo en los comentarios."
+  },
+  {
+   "quien": "H",
+   "tipo": "",
+   "cartel": "",
+   "icono": "corazon",
+   "texto": "Yo voto por dormir."
+  }
+ ],
+ "clave": "versus:4",
+ "nombre": "Roblox contra Steam",
+ "decir": {},
+ "n": 4,
+ "articulo": "versus:4"
+}
