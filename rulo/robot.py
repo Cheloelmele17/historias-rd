@@ -29,14 +29,14 @@ def proveedores():
         for m in dict.fromkeys(orden or pref[:1]):
             yield "groq:" + m, "https://api.groq.com/openai/v1/chat/completions", m, k
 
-def preguntar(sistema, usuario, temp=0.7):
+def preguntar(sistema, usuario, temp=0.7, esfuerzo="low"):
     """Groq gratis tiene limite de tokens por minuto: si se llena, se espera y se sigue."""
     ult = None; provs = list(proveedores())
     for vuelta in range(4):
         espera = 65
         for nombre, url, modelo, clave in provs:
             cuerpo = {"model": modelo, "temperature": temp, "messages": [{"role": "system", "content": sistema}, {"role": "user", "content": usuario}]}
-            if "gpt-oss" in modelo: cuerpo.update(reasoning_effort="low", max_completion_tokens=3600)
+            if "gpt-oss" in modelo: cuerpo.update(reasoning_effort=esfuerzo, max_completion_tokens=3600 if esfuerzo == "low" else 4600)
             try:
                 t = bajar(url, cuerpo, {"Authorization": f"Bearer {clave}"}, 150)["choices"][0]["message"]["content"] or ""
                 t = re.sub(r"<think>.*?</think>", "", t, flags=re.S)
@@ -209,6 +209,8 @@ def revisar(g, art, todo):
     w = sum(len(t["texto"].split()) for t in T)
     if not 88 <= w <= 160: p.append(f"el guion tiene {w} palabras; deben ser de 105 a 145")
     if len({t.get("tipo") for t in T if t["quien"] == "R"}) < 5: p.append("usa al menos 6 tipos de toma distintos")
+    d = g.get("decir") if isinstance(g.get("decir"), dict) else {}
+    g["decir"] = {str(k): str(v) for k, v in d.items() if 2 < len(str(k)) < 40 and re.fullmatch(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ' -]{2,60}", str(v)) and not str(k).isdigit()}
     for c, m in (("titulo", 84), ("mini1", 22), ("mini2", 22)):
         if not 2 < len(str(g.get(c) or "")) <= m: p.append(f"{c} falta o es muy largo")
     return p
@@ -228,31 +230,34 @@ Ignora el tono y los chistes. Señala solo errores reales. Devuelve {{"problemas
     return [f"toma {x.get('n')}: {x.get('motivo')}" for x in r.get("problemas") or [] if isinstance(x, dict)]
 
 DECIR = {"Roblox": "Róblox", "Fortnite": "Fórnait", "Minecraft": "Máincraft", "Nintendo": "Nintendo", "PlayStation": "Pleistéishon", "Xbox": "Equis box", "Steam": "Estim", "Twitch": "Tuich", "YouTube": "Yutub", "Game Boy": "Guéim Boi", "Creeper": "Críper", "Flappy Bird": "Flapi Berd", "Angry Birds": "Angri Berds", "Among Us": "Amóng As", "Street Fighter": "Estrit Fáiter", "Space Invaders": "Espéis Invéiders", "Pac-Man": "Pacman", "Stardew Valley": "Estárdiu Váli", "Rocket League": "Róquet Lig", "Undertale": "Ánderteil", "Donkey Kong": "Donki Kong", "Grand Theft Auto": "Gran Zef Oto", "GTA": "jeteá", "Counter-Strike": "Cáunter Estráik", "Half-Life": "Jaf Laif", "World of Warcraft": "Uérld of Guárcraft", "League of Legends": "Lig of Léyends", "Candy Crush": "Candi Crash", "Subway Surfers": "Sóbguei Sérfers", "The Sims": "Los Sims", "Sonic": "Sónic", "Vampire Survivors": "Vámpair Serváivors", "No Man's Sky": "Nou Mans Escái", "Hollow Knight": "Jólou Nait", "Geometry Dash": "Yiómetri Dash", "Pokémon Go": "Pokémon Gou", "PUBG": "pobyí", "Race'n'Chase": "Reis an Chéis", "GAME BOY": "Guéim Boi", "Contra": "Contra", "Gradius": "Grádius", "Konami": "Konami", "Philips": "Fílips", "Sony": "Soni", "Rovio": "Rovio", "Alexey Pajitnov": "Alexéi Páyitnov", "E.T.": "i ti", "Eric Barone": "Éric Baróun", "Capcom": "Cápcom", "streamers": "estrímers", "Corea": "Corea", "Tetra": "Tetra", "Wii": "Güi", "Wi-Fi": "güifi", "software": "sófgüer", "online": "onláin", "streamer": "estrímer", "Apple": "Ápol", "Google": "Gúgol", "Microsoft": "Máicrosoft", "Epic Games": "Épic Guéims", "Facebook": "Féisbuk", "iPhone": "aifón", "Android": "Ándroid", "Sega": "Sega", "Atari": "Atari", "Cuphead": "Cápjed", "Terraria": "Terraria", "Palworld": "Páluorld"}
-def hablado(s):
+def hablado(s, extra=None):
+    for k, v in sorted((extra or {}).items(), key=lambda x: -len(x[0])):
+        if k not in DECIR: s = re.sub(r"(?<!\w)" + re.escape(k) + r"(?!\w)", v, s, flags=re.I)
     for k in sorted(DECIR, key=len, reverse=True): s = re.sub(r"(?<!\w)" + re.escape(k) + r"(?!\w)", DECIR[k], s, flags=re.I if len(k) > 4 else 0)
     s = re.sub(r"(?<=\d),(?=\d{3})", "", s); s = re.sub(r"(\d)\.(\d)", r"\1 punto \2", s)
     if re.search(r"d[oó]lares", s): s = re.sub(r"(?:US)?\$\s*", "", s)
     else: s = re.sub(r"(?:US)?\$\s*(\d+(?: punto \d+)?)((?: mil\b)?(?: mill[oó]n(?:es)?)?)", lambda m: m.group(1) + m.group(2) + (" de" if "mill" in m.group(2) else "") + " dólares", s)
     return s.replace("%", " por ciento").replace("#", "número ").replace("&", " y ")
 
-def guardar(g, n, idea, tit, temas, hoy):
+def guardar(g, n, idea, tit, temas, hoy, tipo="banco"):
     for c in ("mini1", "mini2"): g[c] = g[c].upper().strip(" .")
     g.update(n=n, articulo=idea); T = g["tomas"]
     pathlib.Path("guion.json").write_text(json.dumps(g, ensure_ascii=False, indent=1), encoding="utf-8")
-    L = [(i + 1, t["quien"], hablado(t["texto"]), t["texto"], .16 if i < len(T) - 1 else .8) for i, t in enumerate(T)]
+    L = [(i + 1, t["quien"], hablado(t["texto"], g.get("decir")), t["texto"], .16 if i < len(T) - 1 else .8) for i, t in enumerate(T)]
     ef = dict(numero=("ding", 1.3), comparar=("ding", 1.0), victoria=("ding", .5), dinero=("ding", .15), caida=("caida", .2), subida=("subida", .1), gancho=("golpe", .05), misterio=("golpe", .3))
     FX = [(ef[t["tipo"]][0], i, ef[t["tipo"]][1]) if t["quien"] == "R" and t["tipo"] in ef else ("pop", i, .1) for i, t in enumerate(T)]
     mudo = next((i for i, t in enumerate(T) if t["quien"] == "H" and i > 3), None)
     pathlib.Path("guion.py").write_text(f"L={L!r}\nFX={FX!r}\nSILENCIO={mudo!r}\nTEMA={('menor', 'alegre')[n % 2]!r}\n", encoding="utf-8")
     tags = [h for h in dict.fromkeys(re.sub(r"[^#\w]", "", str(h)) for h in g.get("hashtags", [])) if h.startswith("#") and len(h) > 2][:4] or ["#gaming"]
     titulo = re.sub(r"\s*#\w+", "", g["titulo"]).strip()
-    lista = [dict(nombre=f"Short {n} - {tit.split(' (')[0]}", video=f"short-{n}.mp4", miniatura=f"mini-{n}.jpg", titulo=titulo + " #shorts",
+    lista = [dict(nombre=f"Short {n} - {tit.split(' (')[0][:40]}", video=f"short-{n}.mp4", miniatura=f"mini-{n}.jpg", titulo=titulo + " #shorts",
                   descripcion=re.sub(r"https?://\S+", "", g.get("descripcion", "")).strip() + "\n" + " ".join(tags), publico="No, no es contenido creado para niños")]
     pathlib.Path("lista.json").write_text(json.dumps(lista, ensure_ascii=False), encoding="utf-8")
-    temas.append(dict(n=n, fecha=hoy, tema=titulo, articulo=idea))
+    temas.append(dict(n=n, fecha=hoy, tema=titulo, articulo=idea, tipo=tipo))
     pathlib.Path("temas.json").write_text("[\n " + ",\n ".join(json.dumps(t, ensure_ascii=False) for t in temas) + "\n]\n", encoding="utf-8")
     pathlib.Path("n.txt").write_text(str(n)); print(json.dumps(g, ensure_ascii=False, indent=1))
 
+T0 = time.time()
 def main():
     hoy = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-4))).date().isoformat()
     temas = json.loads((AQUI / "temas.json").read_text(encoding="utf-8")); n = max(t["n"] for t in temas) + 1
@@ -260,6 +265,20 @@ def main():
     forzado = os.environ.get("TEMA_FORZADO", "").strip()
     ideas = [tuple(x.strip() for x in l.split("|", 1)) for l in (AQUI / "ideas.txt").read_text(encoding="utf-8").splitlines() if "|" in l and not l.startswith("#")]
     from banco import BANCO
+    pathlib.Path("quedan.txt").write_text(str(sum(b["articulo"] not in usados for b in BANCO)))
+    # turno del dia (formatos.VUELTA): tendencia en vivo o historia del banco. Si no hay historias o algo falla, sale otro formato de tendencia.
+    import formatos
+    hechos = [t["tipo"] for t in temas if "tipo" in t]; modo = os.environ.get("MODO", "").strip() or formatos.VUELTA[len(hechos) % len(formatos.VUELTA)]
+    hay = any(b["articulo"] not in usados for b in BANCO)
+    if not forzado and (modo != "banco" or not hay):
+        f = AQUI / "datos.json"; ayer = json.loads(f.read_text()) if f.exists() else {}
+        for m in dict.fromkeys([modo if modo != "banco" else ("adivina", "nuevo", "top3")[n % 3], "nuevo", "top3", "adivina", "top5", "versus"]):
+            try:
+                g, foto = formatos.hacer(m, n, usados, ayer, preguntar, ICONOS)
+                for t in g["tomas"]:
+                    assert t["texto"] and len(t["texto"].split()) <= 24 and "{" not in t["texto"] and "None" not in t["texto"], t
+                pathlib.Path("datos.json").write_text(json.dumps(foto)); guardar(g, n, g["clave"], g["nombre"], temas, hoy, m); return
+            except (SystemExit, Exception) as e: print("  no salió", m, repr(e)[:300])
     libres = [b for b in BANCO if b["articulo"] not in usados]
     if libres and (not forzado or any(b["articulo"] == forzado for b in libres)) and forzado != "IA":
         g = next((b for b in libres if b["articulo"] == forzado), libres[0])
@@ -268,7 +287,6 @@ def main():
             if t["icono"] not in ICONOS: t["icono"] = "corazon"
         pathlib.Path("quedan.txt").write_text(str(len(libres) - 1)); print("Guion del banco; quedan", len(libres) - 1)
         guardar(g, n, g["articulo"], g["articulo"], temas, hoy); return
-    pathlib.Path("quedan.txt").write_text("0")
     if forzado == "IA": forzado = ""
     usados |= {b["articulo"] for b in BANCO}
     cola = [(forzado, "el dato más sorprendente")] if forzado else [(a, b) for a, b in ideas if a not in usados]

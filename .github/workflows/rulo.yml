@@ -1,121 +1,19 @@
-# Rulo y Yema: 1 Short al dia, en el mismo turno de la mañana de "Video diario" (desde las 8:07 AM, hora RD).
-# Se despierta con el mismo reloj: cada vez que termina "Video diario"; ademas tiene su propio horario por si acaso.
-# Maximo 3 intentos fallidos por dia. La rama "rulo-prueba" hace un video de prueba sin publicarlo.
 name: Rulo y Yema diario
 on:
-  workflow_run:
-    workflows: ["Video diario"]
-    types: [completed]
-  schedule:
-    - cron: "13,43 12-22 * * *"
-  workflow_dispatch:
   push:
     branches: [rulo-prueba]
 permissions:
   contents: write
-concurrency: rulo-y-yema
 jobs:
-  short:
+  x:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'push' && 'rulo-prueba' || 'main' }}
-      - name: ¿Toca hacer Short?
-        id: toca
-        env:
-          EVENTO: ${{ github.event_name }}
-        run: |
-          python3 - <<'PY'
-          import datetime, json, os, pathlib
-          a = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-4))); hoy = a.date().isoformat(); ev = os.environ["EVENTO"]
-          hecho = any(t.get("fecha") == hoy for t in json.loads(pathlib.Path("rulo/temas.json").read_text(encoding="utf-8")))
-          f = pathlib.Path("rulo/fallos.txt"); fallos = f.read_text().split().count(hoy) if f.exists() else 0
-          si = ev in ("push", "workflow_dispatch") or (8 <= a.hour < 19 and not hecho and fallos < 3)
-          print(f"{a:%d/%m %I:%M %p} hecho={hecho} fallos={fallos} evento={ev} -> {'HACER SHORT' if si else 'no toca'}")
-          open(os.environ["GITHUB_OUTPUT"], "a").write(f"si={'true' if si else 'false'}\nhoy={hoy}\nfallos={fallos}\n")
-          PY
-      - name: Guardar las voces entre corridas
-        if: steps.toca.outputs.si == 'true'
-        uses: actions/cache@v4
-        with:
-          path: ~/.rulo-voz
-          key: rulo-voz-1
-      - name: Instalar
-        if: steps.toca.outputs.si == 'true'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg imagemagick libegl1 libgl1 libfontconfig1 > /dev/null
-          bash rulo/hacer.sh preparar
-      - name: Tema, guion y verificacion
-        if: steps.toca.outputs.si == 'true'
-        env:
+      - env:
           PYTHONUNBUFFERED: "1"
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          set -o pipefail
-          mkdir -p /tmp/t && cd /tmp/t && cp "$GITHUB_WORKSPACE/rulo/musica.py" .
-          python3 "$GITHUB_WORKSPACE/rulo/robot.py" 2>&1 | tee guion.log
-          echo "import auto" > escenas.py
-          echo "import sys; sys.argv = ['x', 'mini']; import auto" > mini.py
-      - name: Voz y video
-        if: steps.toca.outputs.si == 'true'
-        run: |
-          set -o pipefail
-          cd /tmp/t && H="$GITHUB_WORKSPACE/rulo/hacer.sh"
-          bash $H voz | tee voz.log; bash $H render | tee render.log
-          python3 - <<'PY'
-          import json, os, subprocess
-          d = float(subprocess.check_output("ffprobe -v error -show_entries format=duration -of csv=p=0 video.mp4", shell=True)); t = json.load(open("t.json"))["dur"]
-          assert 25 < d < 90 and abs(d - t) < 1.5, f"duracion rara: {d} contra {t}"
-          assert 1e6 < os.path.getsize("video.mp4") < 60e6 and os.path.getsize("mini.jpg") > 2e4, "archivo raro"
-          PY
-      - name: Publicar en la pagina del celular
-        if: steps.toca.outputs.si == 'true' && github.event_name != 'push'
-        env:
-          REPO_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
-        run: |
-          cd /tmp/t && bash "$GITHUB_WORKSPACE/rulo/hacer.sh" publicar "$(cat n.txt)"
-          cd "$GITHUB_WORKSPACE" && cp /tmp/t/temas.json rulo/temas.json && git add rulo/temas.json
-          git -c user.name=robot-rulo -c user.email=robot-rulo@users.noreply.github.com commit -qm "Rulo y Yema: Short $(cat /tmp/t/n.txt)"
-          for i in 1 2 3 4; do git -c user.name=robot-rulo -c user.email=robot-rulo@users.noreply.github.com pull -q --rebase && git push -q && exit 0; sleep 10; done; exit 1
-      - name: Anotar el fallo
-        if: failure() && steps.toca.outputs.si == 'true' && github.event_name != 'push'
-        run: |
-          git checkout -q -f main && git pull -q --rebase && echo "${{ steps.toca.outputs.hoy }}" >> rulo/fallos.txt && tail -30 rulo/fallos.txt > /tmp/f && cp /tmp/f rulo/fallos.txt
-          git add rulo/fallos.txt && git -c user.name=robot-rulo -c user.email=robot-rulo@users.noreply.github.com commit -qm "Rulo y Yema: intento fallido" && git push -q
-      - name: Guardar la prueba
-        if: always() && github.event_name == 'push'
-        run: |
-          mkdir -p /tmp/s && cd /tmp/t && cp -f *.log *.json n.txt video.mp4 final.png mini.jpg /tmp/s/ 2>/dev/null || true
-          cd /tmp/s && echo "${{ job.status }} ${{ github.sha }}" > estado.txt && git init -q -b rulo-prueba-salida && git add -A
-          git -c user.name=robot-rulo -c user.email=robot-rulo@users.noreply.github.com commit -qm "Prueba"
+          mkdir /tmp/s; for m in $(cat rulo/modos.txt); do mkdir -p /tmp/$m; cd /tmp/$m; MODO=$m timeout 1300 python3 $GITHUB_WORKSPACE/rulo/robot.py > /tmp/s/$m.txt 2>&1 || true; cp guion.json /tmp/s/$m.json || true; cp guion.py /tmp/s/$m.py || true; done
+          cd /tmp/s && echo "ok ${{ github.sha }}" > estado.txt && git init -q -b rulo-prueba-salida && git add -A && git -c user.name=r -c user.email=r@users.noreply.github.com commit -qm x
           git push -f -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" rulo-prueba-salida
-      - name: Avisar al celular (ntfy)
-        if: always() && steps.toca.outputs.si == 'true' && github.event_name != 'push'
-        env:
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          ESTADO: ${{ job.status }}
-          FALLOS: ${{ steps.toca.outputs.fallos }}
-        run: |
-          [ -n "$NTFY_TOPIC" ] || exit 0
-          python3 - <<'PY'
-          import json, os, urllib.request
-          url = "https://cheloelmele17.github.io/historias-rd/rulo/"
-          if os.environ["ESTADO"] == "success":
-              q = int(open("/tmp/t/quedan.txt").read())
-              aviso = f"\n\n✍️ Quedan {q} guiones escritos. Pídele más a Claude." if q <= 3 else ""
-              o = json.load(open("/tmp/t/lista.json", encoding="utf-8"))[0]
-              msg = {"title": "🦝 Rulo y Yema: video listo", "message": o["titulo"] + "\n\nToca para subirlo a YouTube." + aviso, "click": url,
-                     "actions": [{"action": "view", "label": "📤 Subir a YouTube", "url": url}]}
-          elif int(os.environ["FALLOS"] or 0) >= 2:
-              msg = {"title": "🦝 Rulo y Yema: hoy no salió el video", "message": "Se intentó 3 veces y no pasó la revisión o falló algo. Mañana vuelve a intentarlo.",
-                     "click": "https://github.com/Cheloelmele17/historias-rd/actions"}
-          else:
-              raise SystemExit(0)
-          msg["topic"] = os.environ["NTFY_TOPIC"]
-          r = urllib.request.Request("https://ntfy.sh", data=json.dumps(msg).encode(), headers={"Content-Type": "application/json"})
-          print("Aviso enviado:", urllib.request.urlopen(r, timeout=30).status)
-          PY
