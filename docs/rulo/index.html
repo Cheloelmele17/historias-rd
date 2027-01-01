@@ -10,7 +10,7 @@ h1{font-size:22px;margin:0}h2{font-size:20px;margin:0 0 8px;color:#ffd23f}.s{col
 article{border-top:2px solid #4a35a0;padding:18px 0}
 video{display:block;width:100%;border-radius:14px;background:#000;max-height:56vh}
 button{display:block;width:100%;margin:10px 0;padding:15px;border-radius:12px;border:0;font:700 17px system-ui,sans-serif;background:#4a35a0;color:#fff;cursor:pointer}
-button.m{background:#ffd23f;color:#1b1430}button:disabled{opacity:.6}
+a{display:block;text-align:center;color:#c5b9f5;padding:12px;font-weight:600}button.m{background:#ffd23f;color:#1b1430}button:disabled{opacity:.6}
 label{font-size:14px;color:#ffd23f;font-weight:700;display:block;margin-top:14px}
 .t{background:#170d3a;border-radius:12px;padding:12px;white-space:pre-wrap;font-size:15px;margin-top:4px;overflow-wrap:anywhere}
 ol{background:#170d3a;border-radius:12px;padding:12px 12px 12px 32px;margin:14px 0 0;font-size:15px}
@@ -27,9 +27,12 @@ function compartir(texto,nombre,tipo,ruta,listo){let f=null;const b=$('button',{
  cargar();return b}
 fetch(R+'lista.json?x='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(V=>{const l=document.getElementById('l');l.textContent='';
  if(!V.length)l.append($('p',{textContent:'No hay videos pendientes por ahora.'}));
- V.forEach(o=>{const v=$('video',{controls:true,playsInline:true,poster:R+o.miniatura});
-  const s=compartir('📤 Compartir video a YouTube',o.nombre+'.mp4','video/mp4',o.video,u=>v.src=u);s.className='m';
-  l.append($('article',{},[$('h2',{textContent:o.nombre}),v,s,
+ V.forEach(o=>{const v=$('video',{controls:true,playsInline:true,poster:R+o.miniatura,preload:'metadata',src:o.video});
+  let malo=false;v.onerror=()=>{malo=true};
+  const s=compartir('📤 Compartir video a YouTube',o.nombre+'.mp4','video/mp4',o.video,u=>{if(malo){malo=false;v.src=u}});s.className='m';
+  const d=$('a',{textContent:'⬇️ Descargar (si compartir no funciona)',href:o.video,download:o.nombre+'.mp4'});
+  fetch(o.video,{method:'HEAD'}).then(r=>{if(!r.ok)d.href=R+o.video}).catch(()=>{});
+  l.append($('article',{},[$('h2',{textContent:o.nombre}),v,s,d,
    $('label',{textContent:'Título'}),$('div',{className:'t',textContent:o.titulo}),copiar('título',o.titulo),
    $('label',{textContent:'Descripción'}),$('div',{className:'t',textContent:o.descripcion}),copiar('descripción',o.descripcion),
    $('label',{textContent:'Miniatura (opcional)'}),compartir('🖼️ Guardar miniatura',o.nombre+'.jpg','image/jpeg',o.miniatura),
