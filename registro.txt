@@ -101,3 +101,4 @@
 2026-12-30 | #100 | BRAND STORIES | Pepsi | B
 2026-12-31 | #101 | FAMOUS COMPANIES | Frontier Airlines | A
 2026-12-31 | #102 | FOOD ORIGINS | Risotto | B
+2027-01-01 | #103 | FOOD ORIGINS | Chocolate | A

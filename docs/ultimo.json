@@ -1,9 +1,29 @@
 {
- "numero": "102",
+ "numero": "103",
  "categoria": "FOOD ORIGINS",
- "titulo": "The Painter Who Stole Flavor",
- "descripcion": "The Painter Who Stole Flavor\n\nThe legend behind the world's most famous rice dish.\n\n#facts #foodhistory #italy #risotto #didyouknow #funfacts",
- "fecha": "31/12/2026 07:14 PM",
- "version": "202612311914",
- "video": "https://github.com/Cheloelmele17/historias-rd/releases/download/ultimo/video.mp4"
+ "titulo": "Bitter Drink to Money",
+ "descripcion": "Bitter Drink to Money\n\nDiscover how chocolate went from bitter Mesoamerican drink to global sweet treat.\n\n#facts #chocolate #history #food #didyouknow #funfacts",
+ "fecha": "01/01/2027 08:16 AM",
+ "version": "202701010816",
+ "video": "https://github.com/Cheloelmele17/historias-rd/releases/download/ultimo/video.mp4",
+ "largo": {
+  "titulo": "The Bitter Truth About Chocolate's Sacred Past",
+  "descripcion": "Ancient Maya and Aztec civilizations used cacao beans as currency and consumed a bitter, spicy ritual drink. Today, it is a $50 billion global industry with complex supply chains.\n\nChapters:\n0:00 Intro\n0:15 Ancient Sacred Drink\n1:18 From Pod To Bar\n2:16 The Sweet Revolution\n3:24 Global Sweet Empire\n\nA new surprising origin story every day. Subscribe so you don't miss the next one.\n\n#chocolate #cacao #history",
+  "etiquetas": [
+   "chocolate",
+   "cacao",
+   "history",
+   "maya",
+   "aztec",
+   "currency",
+   "origin",
+   "sweet",
+   "food",
+   "culture",
+   "business",
+   "process"
+  ],
+  "minutos": 4.8,
+  "video": "https://github.com/Cheloelmele17/historias-rd/releases/download/largo/largo.mp4"
+ }
 }
