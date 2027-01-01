@@ -70,7 +70,7 @@ def hacer(modo, n, usados, ayer, preguntar, iconos):
              i["extra"] and R("cartel", "y hay más", ic, i["extra"] + "."),
              R("numero", "", ic, f"Y ya suma más de {de(red(g['visitas']))} visitas.", valor=val(g["visitas"]), unidad="VISITAS"),
              3 < d <= 120 and R("subida", "cada día", "reloj", f"Eso es como {de(red(g['visitas'] / d))} visitas por día. Todos los días."), H("casa", num[0]),
-             fam and R("comparar", "ahora mismo", ic, f"En este momento tiene más gente que {fam['nombre']}, que es de los famosos.", a=dict(nombre=fam["nombre"][:14].upper(), valor=fam["jug"]), b=dict(nombre=N[:14].upper(), valor=g["jug"])),
+             fam and R("comparar", "ahora mismo", ic, f"En este momento tiene más gente que {fam['nombre']}, que es de los famosos.", a=dict(nombre=fam["nombre"][:20].upper(), valor=fam["jug"]), b=dict(nombre=N[:20].upper(), valor=g["jug"])),
              est >= 2 and R("victoria", "estadios llenos", "pelota", f"Con esa gente llenas {est} estadios de 50,000 personas."),
              R("misterio" if n % 2 else "caida", "¿y mañana?", "reloj", saca(DUR)), R("pregunta", "¿y tú?", ic, saca(["¿Ya lo jugaste, o te enteraste aquí? Te leo en los comentarios.", "¿Del uno al diez, cuánto le das? Te leo en los comentarios.", "¿Dura un año, o se muere en un mes? Te leo en los comentarios."])), H("corazon", fin)]
         dec = {N: i["decir"]}

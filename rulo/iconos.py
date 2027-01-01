@@ -21,7 +21,7 @@ def cartucho(c,t):
     shape(c,'M-120 -130 L120 -130 L120 90 L92 90 L92 130 L-92 130 L-92 90 L-120 90 Z','#8A8FB5',11);rr(c,-84,-92,168,130,10,AMA,9);text(c,'JUEGO',0,-4,70,INK)
     for i in range(5):c.drawLine(-64+i*32,104,-64+i*32,124,line(AMA,12))
 def moneda(c,t):
-    k=abs(math.cos(t*2.6));k=max(k,.12)
+    k=abs(math.cos(t*2.6));k=max(k,.5)
     c.save();c.scale(k,1);ell(c,0,0,140,140,AMA,12);ell(c,0,0,108,108,None,8,'#D99A00');text(c,'$',0,62,170,'#B57A00');c.restore()
 def bicho(c,t):
     for s in(-1,1):
