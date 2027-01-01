@@ -10,7 +10,7 @@ preparar)
   mkdir -p ~/.rulo-voz/asr
   [ -d ~/.rulo-voz/vits-piper-es_MX-claude-high ] || curl -fsSL $URL/tts-models/vits-piper-es_MX-claude-high.tar.bz2 | tar xj -C ~/.rulo-voz
   [ -d ~/.rulo-voz/asr/sherpa-onnx-whisper-base ] || curl -fsSL $URL/asr-models/sherpa-onnx-whisper-base.tar.bz2 | tar xj -C ~/.rulo-voz/asr
-  ls /usr/share/fonts/truetype/google-fonts/ofl/anton/*.ttf; echo LISTO;;
+  ls "$T"/fuentes/*.ttf; echo LISTO;;
 voz) python3 "$T/voz.py" 2>/dev/null; echo "--- lo que se entiende al escuchar:"; python3 "$T/escuchar.py" 2>/dev/null;;
 prueba) shift
   [ $# -gt 0 ] || set -- $(python3 -c "
@@ -28,14 +28,27 @@ render)
   ffprobe -v error -show_entries format=duration,size -of compact video.mp4
   ffmpeg -v error -y -i video.mp4 -vf "fps=1/4,scale=270:-1,tile=8x3" -frames:v 1 final.png; echo "mira final.png";;
 publicar) N=$2; D="$PWD"; G="git -c user.name=robot-rulo -c user.email=robot-rulo@users.noreply.github.com"
-  U=https://github.com/Cheloelmele17/historias-rd
-  test -s video.mp4; test -s mini.jpg; python3 -m json.tool lista.json >/dev/null; grep -q "short-$N.mp4" lista.json; grep -q "mini-$N.jpg" lista.json
-  P=$(mktemp -d); git clone -q --depth 1 -b rulo $U "$P/r"; cd "$P/r"; rm -f short-*.mp4 mini-*.jpg
-  cp "$D/video.mp4" short-$N.mp4; cp "$D/mini.jpg" mini-$N.jpg; cp "$D/lista.json" lista.json
-  for i in 1 2 3; do
-    rm -rf "$P/c"; git clone -q --depth 1 -b celular $U "$P/c"; mkdir -p "$P/c/rulo"; rm -f "$P"/c/rulo/short-*.mp4 "$P"/c/rulo/mini-*.jpg
-    cp "$REPO"/docs/rulo/* short-$N.mp4 mini-$N.jpg "$P/c/rulo/"; (cd "$P/c" && git add -A rulo && { git diff --cached --quiet || { $G commit -qm "Rulo y Yema: Short $N" && git push -q origin celular; }; }) && break; sleep 20; done
-  # la pagina primero; el aviso de ntfy sale al subir la rama rulo
-  for i in $(seq 30); do [ "$(curl -s -o /dev/null -w '%{http_code}' "https://cheloelmele17.github.io/historias-rd/rulo/short-$N.mp4?x=$i")" = 200 ] && break; sleep 10; done
-  git add -A; git diff --cached --quiet || $G commit -qm "Rulo y Yema: Short $N"; git push -q origin rulo; echo PUBLICADO;;
+  U=${REPO_URL:-https://github.com/Cheloelmele17/historias-rd}
+  test -s video.mp4; test -s mini.jpg; grep -q "short-$N.mp4" lista.json; grep -q "mini-$N.jpg" lista.json
+  P=$(mktemp -d); git clone -q --depth 1 -b rulo "$U" "$P/r"; cd "$P/r"
+  # quedan los 3 mas nuevos, por si un dia no se sube
+  python3 - "$D/lista.json" <<'PY'
+import json,sys,re,pathlib
+v=json.loads(pathlib.Path('lista.json').read_text(encoding='utf-8'));n=json.load(open(sys.argv[1],encoding='utf-8'));ya={o['video'] for o in n}
+L=(n+[o for o in v if o['video'] not in ya and int(re.search(r'\d+',o['video']).group())>3])[:3]
+pathlib.Path('lista.json').write_text(json.dumps(L,ensure_ascii=False),encoding='utf-8')
+q={o[k] for o in L for k in('video','miniatura')}
+for f in [*pathlib.Path('.').glob('short-*.mp4'),*pathlib.Path('.').glob('mini-*.jpg')]:
+    if f.name not in q:f.unlink()
+PY
+  cp "$D/video.mp4" short-$N.mp4; cp "$D/mini.jpg" mini-$N.jpg
+  ok=; for i in 1 2 3; do
+    rm -rf "$P/c"; git clone -q --depth 1 -b celular "$U" "$P/c"; rm -rf "$P/c/rulo"; mkdir -p "$P/c/rulo"
+    cp "$REPO"/docs/rulo/* short-*.mp4 mini-*.jpg lista.json "$P/c/rulo/"
+    (cd "$P/c" && git add -A rulo && { git diff --cached --quiet || { $G commit -qm "Rulo y Yema: Short $N" && git push -q origin celular; }; }) && ok=1 && break; sleep 20; done
+  [ -n "$ok" ]
+  # rama rulo sin historial, para que el repositorio no engorde
+  rm -rf .git; git init -q -b rulo; git add -A; $G commit -qm "Rulo y Yema: Short $N"; git push -f -q "$U" rulo
+  [ -n "${SIN_ESPERA:-}" ] || for i in $(seq 40); do [ "$(curl -s -o /dev/null -w '%{http_code}' "https://cheloelmele17.github.io/historias-rd/rulo/short-$N.mp4?x=$i")" = 200 ] && break; sleep 10; done
+  echo PUBLICADO;;
 esac

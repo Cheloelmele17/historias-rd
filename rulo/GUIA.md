@@ -39,3 +39,9 @@ $H preparar
   Título de menos de 80 letras, con el gancho primero y un emoji. Descripción de 1 a 3 frases, sin enlaces.
 - N = el mayor de `temas.json` + 1. Si `publicar` falla, arregla la causa y repítelo; el aviso al celular sale solo cuando termina.
 - Si no hay una historia buena y verificable, no publiques relleno: usa una historia histórica de los videojuegos bien documentada.
+
+## Robot diario (.github/workflows/rulo.yml)
+- 1 Short al dia desde las 8 AM (RD), despertado por "Video diario" (mismo reloj). Maximo 3 intentos fallidos por dia (`fallos.txt`).
+- `banco.py`: guiones escritos a mano con fuentes. `robot.py` usa el primero que no este en `temas.json`. Si se acaban, los escribe la IA gratis (Groq) con datos de Wikipedia verificados; salen mas flojos. El aviso de ntfy dice cuando quedan 3 o menos.
+- Para probar sin publicar: subir a la rama `rulo-prueba`; el resultado queda en `rulo-prueba-salida`.
+- `auto.py` + `iconos.py`: escenas automaticas. Fuentes Anton y Poppins: licencia OFL.

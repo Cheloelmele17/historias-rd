@@ -4,9 +4,8 @@ W,H,FPS=1080,1920,30
 T=json.load(open('t.json'));L=T['L'];DUR=T['dur']
 _v,_sr=sf.read('voz.wav');_n=int(_sr/FPS)
 ENV=np.array([np.sqrt(np.mean(_v[i*_n:(i+1)*_n]**2)+1e-9) for i in range(int(DUR*FPS)+1)]);ENV=np.clip(ENV/.22,0,1)
-FD='/usr/share/fonts/truetype/google-fonts/ofl/'
-import glob
-TA=skia.Typeface.MakeFromFile(glob.glob(FD+'anton/*.ttf')[0]);TC=skia.Typeface.MakeFromFile('/usr/share/fonts/truetype/google-fonts/Poppins-Bold.ttf')
+_F=os.path.join(os.path.dirname(os.path.abspath(__file__)),'fuentes','')
+TA=skia.Typeface.MakeFromFile(_F+'Anton-Regular.ttf');TC=skia.Typeface.MakeFromFile(_F+'Poppins-Bold.ttf')
 INK='#1B1430'
 def col(h,a=1):
     h=h.lstrip('#');return skia.Color(int(h[:2],16),int(h[2:4],16),int(h[4:6],16),int(255*max(0,min(1,a))))
