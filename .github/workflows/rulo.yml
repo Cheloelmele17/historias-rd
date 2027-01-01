@@ -10,29 +10,30 @@ on:
     - cron: "13,43 12-22 * * *"
   workflow_dispatch:
   push:
-    branches: [rulo-prueba]
+    branches: [rulo-prueba, main]
 permissions:
   contents: write
 concurrency: rulo-y-yema
 jobs:
   short:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'push' && 'rulo-prueba' || 'main' }}
+          ref: ${{ github.ref_name == 'rulo-prueba' && 'rulo-prueba' || 'main' }}
       - name: ¿Toca hacer Short?
         id: toca
         env:
-          EVENTO: ${{ github.event_name }}
+          EVENTO: ${{ github.ref_name == 'rulo-prueba' && 'prueba' || github.event_name }}
         run: |
           python3 - <<'PY'
           import datetime, json, os, pathlib
           a = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-4))); hoy = a.date().isoformat(); ev = os.environ["EVENTO"]
-          hecho = any(t.get("fecha") == hoy for t in json.loads(pathlib.Path("rulo/temas.json").read_text(encoding="utf-8")))
+          x = pathlib.Path("rulo/extra.txt"); extra = x.read_text().split().count(hoy) if x.exists() else 0  # cada linea con la fecha de hoy pide un Short mas
+          hecho = sum(t.get("fecha") == hoy for t in json.loads(pathlib.Path("rulo/temas.json").read_text(encoding="utf-8"))) >= 1 + extra
           f = pathlib.Path("rulo/fallos.txt"); fallos = f.read_text().split().count(hoy) if f.exists() else 0
-          si = ev in ("push", "workflow_dispatch") or (8 <= a.hour < 19 and not hecho and fallos < 3)
+          si = ev in ("prueba", "workflow_dispatch") or (8 <= a.hour < (23 if extra else 19) and not hecho and fallos < 3)
           print(f"{a:%d/%m %I:%M %p} hecho={hecho} fallos={fallos} evento={ev} -> {'HACER SHORT' if si else 'no toca'}")
           open(os.environ["GITHUB_OUTPUT"], "a").write(f"si={'true' if si else 'false'}\nhoy={hoy}\nfallos={fallos}\n")
           PY
@@ -73,28 +74,28 @@ jobs:
           assert 1e6 < os.path.getsize("video.mp4") < 60e6 and os.path.getsize("mini.jpg") > 2e4, "archivo raro"
           PY
       - name: Publicar en la pagina del celular
-        if: steps.toca.outputs.si == 'true' && github.event_name != 'push'
+        if: steps.toca.outputs.si == 'true' && github.ref_name != 'rulo-prueba'
         env:
           REPO_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
         run: |
           cd /tmp/t && bash "$GITHUB_WORKSPACE/rulo/hacer.sh" publicar "$(cat n.txt)"
-          cd "$GITHUB_WORKSPACE" && cp /tmp/t/temas.json rulo/temas.json && git add rulo/temas.json
+          cd "$GITHUB_WORKSPACE" && cp /tmp/t/temas.json rulo/temas.json && { cp /tmp/t/datos.json rulo/ 2>/dev/null || true; } && git add rulo/*.json
           git -c user.name=robot-rulo -c user.email=robot-rulo@users.noreply.github.com commit -qm "Rulo y Yema: Short $(cat /tmp/t/n.txt)"
           for i in 1 2 3 4; do git -c user.name=robot-rulo -c user.email=robot-rulo@users.noreply.github.com pull -q --rebase && git push -q && exit 0; sleep 10; done; exit 1
       - name: Anotar el fallo
-        if: failure() && steps.toca.outputs.si == 'true' && github.event_name != 'push'
+        if: failure() && steps.toca.outputs.si == 'true' && github.ref_name != 'rulo-prueba'
         run: |
           git checkout -q -f main && git pull -q --rebase && echo "${{ steps.toca.outputs.hoy }}" >> rulo/fallos.txt && tail -30 rulo/fallos.txt > /tmp/f && cp /tmp/f rulo/fallos.txt
           git add rulo/fallos.txt && git -c user.name=robot-rulo -c user.email=robot-rulo@users.noreply.github.com commit -qm "Rulo y Yema: intento fallido" && git push -q
       - name: Guardar la prueba
-        if: always() && github.event_name == 'push'
+        if: always() && github.ref_name == 'rulo-prueba'
         run: |
           mkdir -p /tmp/s && cd /tmp/t && cp -f *.log *.json n.txt video.mp4 final.png mini.jpg /tmp/s/ 2>/dev/null || true
           cd /tmp/s && echo "${{ job.status }} ${{ github.sha }}" > estado.txt && git init -q -b rulo-prueba-salida && git add -A
           git -c user.name=robot-rulo -c user.email=robot-rulo@users.noreply.github.com commit -qm "Prueba"
           git push -f -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" rulo-prueba-salida
       - name: Avisar al celular (ntfy)
-        if: always() && steps.toca.outputs.si == 'true' && github.event_name != 'push'
+        if: always() && steps.toca.outputs.si == 'true' && github.ref_name != 'rulo-prueba'
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           ESTADO: ${{ job.status }}

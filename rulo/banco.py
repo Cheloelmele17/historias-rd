@@ -8,7 +8,7 @@ def g(articulo, titulo, desc, tags, mini1, mini2, *tomas):
 Y = lambda ic, x: ("H", "", "", ic, x)
 BANCO = [
 # gamespot 1100-6297078, techspot trivia 111, gamesradar making-of-gta
-g("Grand Theft Auto (video game)", "GTA existe gracias a un ERROR 🚔", "El primer GTA iba a ser cancelado, hasta que la policía del juego se volvió loca. ¿Cuál es tu GTA favorito? 👇", "#gta #gta6 #gaming #videojuegos", "GTA NACIÓ DE", "UN ERROR",
+g("Grand Theft Auto (video game)", "GTA existe gracias a un ERROR 🚔", "El primer GTA iba a ser cancelado, hasta que la policía del juego se volvió loca. ¿El mejor es GTA 6 o San Andreas? 👇", "#gta #gta6 #gaming #videojuegos", "GTA NACIÓ DE", "UN ERROR",
  ("R","gancho","IBA A MORIR","carro","GTA iba a ser cancelado. Lo salvó un error."),
  Y("error","¿Un error bueno? Preséntamelo."),
  ("R","anio","ANTES DE GTA","carro","Antes de salir en 1997, ni siquiera se llamaba GTA.",dict(anio=1997)),
@@ -20,7 +20,7 @@ g("Grand Theft Auto (video game)", "GTA existe gracias a un ERROR 🚔", "El pri
  ("R","persona","¿LO ARREGLAN?","programador","Era una falla. Pero los creadores la probaron, y se estaban divirtiendo más que nunca."),
  ("R","subida","SE QUEDA","estrella","Así que la dejaron. Y escapar de la policía se volvió el corazón del juego."),
  ("R","victoria","GRACIAS, ERROR","trofeo","De un error, salió una de las sagas más vendidas de la historia."),
- ("R","pregunta","TU FAVORITO","mando","¿Cuál es tu GTA favorito? Te leo en los comentarios."),
+ ("R","pregunta","¿CUÁL GANA?","mando","¿El mejor es GTA 6, o San Andreas? Te leo en los comentarios."),
  Y("carro","Yo no sé manejar. Soy un huevo.")),
 # npr 273662615, pbs, rappler, theverge via cbs
 g("Flappy Bird", "Ganaba $50,000 al DÍA y lo borró 🐦", "El creador de Flappy Bird borró su propio juego cuando ganaba 50 mil dólares diarios. ¿Tú lo habrías borrado? 👇", "#flappybird #gaming #videojuegos #historias", "50 MIL AL DÍA", "Y LO BORRÓ",

@@ -45,3 +45,5 @@ $H preparar
 - `banco.py`: guiones escritos a mano con fuentes. `robot.py` usa el primero que no este en `temas.json`. Si se acaban, los escribe la IA gratis (Groq) con datos de Wikipedia verificados; salen mas flojos. El aviso de ntfy dice cuando quedan 3 o menos.
 - Para probar sin publicar: subir a la rama `rulo-prueba`; el resultado queda en `rulo-prueba-salida`.
 - `auto.py` + `iconos.py`: escenas automaticas. Fuentes Anton y Poppins: licencia OFL.
+- Tendencias: `tendencia.py` (datos en vivo de Roblox y Steam) + `formatos.py` (formatos escritos a mano: nuevo, adivina, top3, top5, versus, subio). Orden de los dias en `VUELTA`; "banco" = historia escrita. Nunca se acaba: si no hay banco sale otro formato.
+- Un Short extra hoy: agregar una linea con la fecha (AAAA-MM-DD) a `rulo/extra.txt` en main y subir.
