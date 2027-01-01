@@ -19,23 +19,30 @@ ol{background:#170d3a;border-radius:12px;padding:12px 12px 12px 32px;margin:14px
 <div id="l"><p>Cargando...</p></div></div><script>
 const R='https://raw.githubusercontent.com/Cheloelmele17/historias-rd/rulo/',$=(t,p,c)=>{const e=document.createElement(t);Object.assign(e,p||{});(c||[]).forEach(x=>e.append(x));return e};
 function copiar(l,x){const b=$('button',{textContent:'📋 Copiar '+l});b.onclick=()=>navigator.clipboard.writeText(x).then(()=>{b.textContent='✅ Copiado';setTimeout(()=>b.textContent='📋 Copiar '+l,1500)}).catch(()=>alert('Mantén el dedo sobre el texto para copiarlo.'));return b}
-function compartir(texto,nombre,tipo,ruta,listo){let f=null;const b=$('button',{textContent:'⏳ Preparando...',disabled:true});
- const cargar=async()=>{b.disabled=true;b.textContent='⏳ Preparando...';try{let x;for(const u of [ruta,R+ruta]){try{const r=await fetch(u);if(r.ok){x=await r.blob();if(x.size>20000)break;x=0}}catch{}}if(!x)throw 0;f=new File([x],nombre,{type:tipo});b.textContent=texto;listo&&listo(URL.createObjectURL(f))}catch{b.textContent='No cargó. Toca para intentar otra vez'}b.disabled=false};
+// baja un archivo mostrando el avance; si se traba 12 segundos, lo corta
+function bajar(u,av){return new Promise((ok,no)=>{const x=new XMLHttpRequest();let t;const v=()=>{clearTimeout(t);t=setTimeout(()=>{x.abort();no('trabado')},12000)};
+ x.open('GET',u+(u.includes('?')?'&':'?')+'b='+Date.now());x.responseType='blob';x.onprogress=e=>{v();av(e.lengthComputable?Math.round(e.loaded/e.total*100)+'%':(e.loaded/1e6).toFixed(1)+' MB')};
+ x.onload=()=>{clearTimeout(t);x.status===200&&x.response&&x.response.size>20000?ok(x.response):no('mal')};x.onerror=()=>{clearTimeout(t);no('red')};v();x.send()})}
+function compartir(texto,nombre,tipo,ruta,listo,ya){let f=null,en=false;const b=$('button',{textContent:texto});
+ const cargar=async()=>{if(en)return;en=true;b.disabled=true;let x;
+  for(const u of [ruta,R+ruta,ruta]){b.textContent='⏳ Preparando...';try{x=await bajar(u,p=>b.textContent='⏳ Preparando... '+p);break}catch{}}
+  en=false;b.disabled=false;if(!x){b.textContent='⚠️ No cargó. Toca para intentar otra vez';return}
+  f=new File([x],nombre,{type:tipo});b.textContent=texto;listo&&listo(URL.createObjectURL(f))};
  b.onclick=()=>{if(!f)return cargar();
   if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(e=>{if(e.name!=='AbortError')alert('No se pudo compartir. Toca otra vez.')});
   else{const a=$('a',{href:URL.createObjectURL(f),download:nombre});document.body.append(a);a.click();a.remove()}};
- cargar();return b}
+ b.cargar=cargar;if(ya)cargar();return b}
 fetch(R+'lista.json?x='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(V=>{const l=document.getElementById('l');l.textContent='';
  if(!V.length)l.append($('p',{textContent:'No hay videos pendientes por ahora.'}));
- V.forEach(o=>{const v=$('video',{controls:true,playsInline:true,poster:R+o.miniatura,preload:'metadata',src:o.video});
-  let malo=false;v.onerror=()=>{malo=true};
-  const s=compartir('📤 Compartir video a YouTube',o.nombre+'.mp4','video/mp4',o.video,u=>{if(malo){malo=false;v.src=u}});s.className='m';
+ V.forEach((o,k)=>{const v=$('video',{controls:true,playsInline:true,poster:R+o.miniatura,preload:'none',src:o.video});
+  // se baja una sola vez: el mismo archivo sirve para verlo y para compartirlo
+  const m=compartir('🖼️ Guardar miniatura',o.nombre+'.jpg','image/jpeg',o.miniatura);
+  const s=compartir('📤 Compartir video a YouTube',o.nombre+'.mp4','video/mp4',o.video,u=>{if(v.paused&&!v.currentTime)v.src=u;m.cargar()},k===0);s.className='m';
   const d=$('a',{textContent:'⬇️ Descargar (si compartir no funciona)',href:o.video,download:o.nombre+'.mp4'});
-  fetch(o.video,{method:'HEAD'}).then(r=>{if(!r.ok)d.href=R+o.video}).catch(()=>{});
   l.append($('article',{},[$('h2',{textContent:o.nombre}),v,s,d,
    $('label',{textContent:'Título'}),$('div',{className:'t',textContent:o.titulo}),copiar('título',o.titulo),
    $('label',{textContent:'Descripción'}),$('div',{className:'t',textContent:o.descripcion}),copiar('descripción',o.descripcion),
-   $('label',{textContent:'Miniatura (opcional)'}),compartir('🖼️ Guardar miniatura',o.nombre+'.jpg','image/jpeg',o.miniatura),
+   $('label',{textContent:'Miniatura (opcional)'}),$('p',{className:'s',textContent:'Se pone en la app YouTube Studio, después de subir el video: abre el Short, toca el lápiz y luego la miniatura.'}),m,
    $('ol',{},['Toca Compartir y elige YouTube.','Revisa que estés en el canal Rulo y Yema.','Pega el título y la descripción.','Público: '+o.publico+'.','Toca Subir.'].map(x=>$('li',{textContent:x})))]))})
 }).catch(()=>document.getElementById('l').textContent='No se pudo cargar. Revisa tu internet y vuelve a abrir la página.');
 </script></body></html>
