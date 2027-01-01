@@ -23,9 +23,13 @@ function copiar(l,x){const b=$('button',{textContent:'📋 Copiar '+l});b.onclic
 function bajar(u,av){return new Promise((ok,no)=>{const x=new XMLHttpRequest();let t;const v=()=>{clearTimeout(t);t=setTimeout(()=>{x.abort();no('trabado')},12000)};
  x.open('GET',u+(u.includes('?')?'&':'?')+'b='+Date.now());x.responseType='blob';x.onprogress=e=>{v();av(e.lengthComputable?Math.round(e.loaded/e.total*100)+'%':(e.loaded/1e6).toFixed(1)+' MB')};
  x.onload=()=>{clearTimeout(t);x.status===200&&x.response&&x.response.size>20000?ok(x.response):no('mal')};x.onerror=()=>{clearTimeout(t);no('red')};v();x.send()})}
+async function traer(u,av){const c=new AbortController();let t;const v=()=>{clearTimeout(t);t=setTimeout(()=>c.abort(),12000)};v();
+ try{const r=await fetch(u,{signal:c.signal});if(!r.ok)throw 0;const n=+r.headers.get('content-length')||0;let b;
+  if(r.body&&r.body.getReader){const l=r.body.getReader(),q=[];let k=0;for(;;){const {done,value}=await l.read();if(done)break;v();q.push(value);k+=value.length;av(n?Math.min(99,Math.round(k/n*100))+'%':(k/1e6).toFixed(1)+' MB')}b=new Blob(q)}else b=await r.blob();
+  if(b.size<20000||(n&&b.size<n))throw 0;return b}finally{clearTimeout(t)}}
 function compartir(texto,nombre,tipo,ruta,listo,ya){let f=null,en=false;const b=$('button',{textContent:texto});
  const cargar=async()=>{if(en)return;en=true;b.disabled=true;let x;
-  for(const u of [ruta,R+ruta,ruta]){b.textContent='⏳ Preparando...';try{x=await bajar(u,p=>b.textContent='⏳ Preparando... '+p);break}catch{}}
+  for(const [m,u] of [[traer,ruta],[bajar,ruta],[traer,R+ruta]]){b.textContent='⏳ Preparando...';try{x=await m(u,p=>b.textContent='⏳ Preparando... '+p);break}catch{}}
   en=false;b.disabled=false;if(!x){b.textContent='⚠️ No cargó. Toca para intentar otra vez';return}
   f=new File([x],nombre,{type:tipo});b.textContent=texto;listo&&listo(URL.createObjectURL(f))};
  b.onclick=()=>{if(!f)return cargar();
