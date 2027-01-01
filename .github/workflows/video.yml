@@ -146,6 +146,8 @@ jobs:
           rm -rf /tmp/pag && mkdir /tmp/pag && cp -r docs/. /tmp/pag/
           cp celular/index.html /tmp/pag/ultimo.html && cp celular/index.html /tmp/pag/subir.html
           cp salida/video.mp4 salida/portada.jpg /tmp/pag/
+          # Rulo y Yema: conservar su video pendiente (rama rulo); si falla, no afecta a este video
+          { git fetch -q --depth 1 origin rulo && mkdir -p /tmp/pag/rulo && git archive FETCH_HEAD | tar -x -C /tmp/pag/rulo --exclude=.github; } || true
           # video largo: si pesa menos de 95 MB va en la página (para compartirlo desde el celular); si no, se baja del release
           if python3 -c "import json,sys; sys.exit(0 if 'largo' in json.load(open('docs/ultimo.json')) else 1)"; then
             gh release download largo -p largo.mp4 -p miniatura.jpg -D /tmp/largo --clobber && \
