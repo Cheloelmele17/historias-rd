@@ -878,6 +878,7 @@ def main():
         angulo = ANGULOS[(numero - 1) % len(ANGULOS)]
         print(f"Ángulo de la historia: {angulo.split(':')[0]}")
         g, revisar = escribir_guion(art, f"STORY ANGLE for this video (use it only if the article supports it): {angulo}")
+        g = pulido.pulir(g, preguntar)  # mejor gancho y título (puntuados); si falla, queda igual
         try:  # traducción solo para el dueño; si falla, no pasa nada
             tr, _ = preguntar("Translate the user's text into natural Spanish. Reply only JSON: {\"es\": \"...\"}",
                               g["narracion"], temperatura=0.2)
