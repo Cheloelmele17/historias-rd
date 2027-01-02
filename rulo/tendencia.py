@@ -24,13 +24,15 @@ def juegos(ayer):
     ids = sorted(todo, key=lambda i: -todo[i]["playerCount"])[:150]; det = []
     for k in range(0, len(ids), 50): det += json.loads(leer("https://games.roblox.com/v1/games?universeIds=" + ",".join(map(str, ids[k:k + 50]))))["data"]
     puesto = {g["universeId"]: i + 1 for i, g in enumerate(top)}; hoy = (AHORA - datetime.timedelta(hours=4)).date(); A = ayer.get("j", {}); sal = []
-    hace = (hoy - datetime.date.fromisoformat(ayer["fecha"])).days if ayer.get("fecha") else 99
+    # solo se compara con una medicion hecha a la misma hora (1 o 2 dias antes): segun la hora cambian los paises conectados
+    hr = (AHORA - datetime.datetime.fromisoformat(ayer["h"])).total_seconds() / 3600 if ayer.get("h") else 999
+    hace = round(hr / 24) if 20 < hr < 50 and abs(hr - round(hr / 24) * 24) <= 1.5 else 99
     for d in det:
         nom = limpio(d["name"]); desc = re.sub(r"\s+", " ", d.get("description") or ""); antes = A.get(str(d["id"]))
         ok = d["id"] in aptos and 3 <= len(nom) <= 28 and not MALO.search(nom + " " + desc)
         sal.append(dict(ok=ok, id=d["id"], nombre=nom, desc=desc, jug=d["playing"], visitas=d["visits"], creado=d["created"], puesto=puesto.get(d["id"], 0), antes=antes, hace=hace,
-                        dias=(AHORA - datetime.datetime.fromisoformat(re.sub(r"\.\d+Z$|Z$", "+00:00", d["created"]))).days, sube=d["playing"] / antes if antes and antes > 2000 and hace >= 1 else None))
-    return sal, dict(fecha=hoy.isoformat(), j={str(d["id"]): d["playing"] for d in det})
+                        dias=(AHORA - datetime.datetime.fromisoformat(re.sub(r"\.\d+Z$|Z$", "+00:00", d["created"]))).days, sube=d["playing"] / antes if antes and antes > 2000 and hace <= 2 else None))
+    return sal, dict(fecha=hoy.isoformat(), h=AHORA.isoformat(), j={str(d["id"]): d["playing"] for d in det})
 
 def steam():
     for r in json.loads(leer("https://api.steampowered.com/ISteamChartsService/GetMostPlayedGames/v1/"))["response"]["ranks"]:

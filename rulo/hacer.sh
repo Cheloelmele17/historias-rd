@@ -32,10 +32,11 @@ publicar) N=$2; D="$PWD"; G="git -c user.name=robot-rulo -c user.email=robot-rul
   test -s video.mp4; test -s mini.jpg; grep -q "short-$N.mp4" lista.json; grep -q "mini-$N.jpg" lista.json
   P=$(mktemp -d); git clone -q --depth 1 -b rulo "$U" "$P/r"; cd "$P/r"
   # quedan los 3 mas nuevos, por si un dia no se sube
-  python3 - "$D/lista.json" <<'PY'
+  python3 - "$D/lista.json" "$T/retirados.txt" <<'PY'
 import json,sys,re,pathlib
 v=json.loads(pathlib.Path('lista.json').read_text(encoding='utf-8'));n=json.load(open(sys.argv[1],encoding='utf-8'));ya={o['video'] for o in n}
-L=(n+[o for o in v if o['video'] not in ya and int(re.search(r'\d+',o['video']).group())>3])[:3]
+fuera=set(pathlib.Path(sys.argv[2]).read_text().split()) if pathlib.Path(sys.argv[2]).exists() else set()
+L=(n+[o for o in v if o['video'] not in ya and int(re.search(r'\d+',o['video']).group())>3 and re.search(r'\d+',o['video']).group() not in fuera])[:3]
 pathlib.Path('lista.json').write_text(json.dumps(L,ensure_ascii=False),encoding='utf-8')
 q={o[k] for o in L for k in('video','miniatura')}
 for f in [*pathlib.Path('.').glob('short-*.mp4'),*pathlib.Path('.').glob('mini-*.jpg')]:
